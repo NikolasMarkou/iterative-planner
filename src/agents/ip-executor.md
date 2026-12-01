@@ -50,10 +50,9 @@ Before writing any code:
    - `go.mod`
    - `composer.json`
    - `mix.exs`
-   - `build.gradle` / `build.gradle.kts`
 2. **Snapshot procedure**:
    - `mkdir -p {plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/`
-   - `cp` each TRACKED lockfile corresponding to the modified manifest into that directory. Per ecosystem:
+   - `cp` each TRACKED lockfile corresponding to the modified manifest into that directory, keeping its repo-relative path (a nested `web/package-lock.json` goes to `cp-NNN-iterN.lockfiles/web/package-lock.json`, so a restore copy does not flatten it). Per ecosystem:
      - npm → `package-lock.json`
      - pnpm → `pnpm-lock.yaml`
      - yarn → `yarn.lock`
@@ -62,6 +61,7 @@ Before writing any code:
      - bundler → `Gemfile.lock`
      - go → `go.sum` (also `go.mod` if capturing both)
      - composer → `composer.lock`
+     - mix → `mix.lock`
    - If no lockfile exists yet (first install in a fresh project), record `- none (no lockfile present pre-step)` in `cp-NNN-iterN.md` and skip the `cp`.
    - **Security gates**: NEVER `cp` `.env` files. NEVER `cp` any file matching `.gitignore` patterns. NEVER `cp` files containing the substrings `SECRET`, `PRIVATE_KEY`, `TOKEN`, `PASSWORD` (sanity belt — lockfiles never carry these, but a stray file might).
 3. **Populate `cp-NNN-iterN.md`**:

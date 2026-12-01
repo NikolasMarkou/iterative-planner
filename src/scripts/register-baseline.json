@@ -20,7 +20,7 @@
     "markers": 3
   },
   "src/agents/ip-executor.md": {
-    "ceiling": 8.13,
+    "ceiling": 8.06,
     "markers": 16
   },
   "src/agents/ip-explorer.md": {
@@ -52,7 +52,7 @@
     "markers": 4
   },
   "src/references/code-hygiene.md": {
-    "ceiling": 2.01,
+    "ceiling": 1.98,
     "markers": 3
   },
   "src/references/complexity-control.md": {
