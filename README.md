@@ -144,7 +144,7 @@ make sync-skill          # Unix/Linux/macOS
 .\build.ps1 sync-skill   # Windows
 ```
 
-This prunes before copying, so deleted files actually disappear from the install, then verifies the result: `make sync-skill` runs `diff -rq` over whole trees, while `.\build.ps1 sync-skill` compares the names and SHA256 contents of the `.mjs`, `.json` and `.md` files per tree, so a stray file of another type is not flagged there. If the install folder is itself a git checkout (it has a `.git`), sync-skill skips the prune and the folder check, prints a warning, and only overwrites files; delete that folder and sync again for a plain install.
+This prunes before copying, so deleted files actually disappear from the install, then verifies the result: `make sync-skill` runs `diff -rq` over whole trees, while `.\build.ps1 sync-skill` compares the names and SHA256 contents of the `.mjs`, `.json` and `.md` files per tree, so a stray file of another type or a subdirectory is not flagged there. If the install folder is itself a git checkout (it has a `.git`), sync-skill skips the prune and the folder check, prints a warning, and only overwrites files; delete that folder and sync again for a plain install.
 
 ### First run
 
