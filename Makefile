@@ -131,7 +131,7 @@ build-combined:
 	@$(SED_I) 's|`references/file-formats\.md`|the File Formats Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@$(SED_I) 's|`references/planning-rigor\.md`|the Planning Rigor Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@$(SED_I) 's|`references/root-cause-analysis\.md`|the Root Cause Analysis Methods Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
-	@$(SED_I) 's|`references/python-software\.md`|the Python / Software-Engineering Caveat section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
+	@$(SED_I) 's|`references/python-software\.md`|the Software-Engineering Caveat section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@$(SED_I) 's|`src/references/blast-radius\.md`|the Blast Radius Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@$(SED_I) 's|`src/references/code-hygiene\.md`|the Code Hygiene Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@$(SED_I) 's|`src/references/complexity-control\.md`|the Complexity Control Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
@@ -140,7 +140,7 @@ build-combined:
 	@$(SED_I) 's|`src/references/file-formats\.md`|the File Formats Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@$(SED_I) 's|`src/references/planning-rigor\.md`|the Planning Rigor Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@$(SED_I) 's|`src/references/root-cause-analysis\.md`|the Root Cause Analysis Methods Reference section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
-	@$(SED_I) 's|`src/references/python-software\.md`|the Python / Software-Engineering Caveat section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
+	@$(SED_I) 's|`src/references/python-software\.md`|the Software-Engineering Caveat section below|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@# Rewrite the emit-state.mjs / emit-template.mjs invocations: neither router is runnable in a
 	@# paste context, and the module bodies they would emit are inlined above as "## State Module: <s>"
 	@# sections. Keep this map in lockstep with build.ps1 $pointerMap — check-doc-parity.test.mjs
