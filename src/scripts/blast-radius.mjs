@@ -213,7 +213,12 @@ function reverseDeps() {
   // Build a heuristic pattern matching common import idioms.
   // Pattern goes into git grep / grep as an argv element — never shell-interpreted.
   const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pat = `(from ['\"][^'\"]*${escaped}['\"]|require\\(['\"][^'\"]*${escaped}['\"]\\)|import [^;]*${escaped}|use [a-zA-Z0-9_:]*${escaped}|include [\"<][^\">]*${escaped})`;
+  // POSIX ERE only (no \b, lookaround or \w): git grep -E and grep -E must read it alike.
+  // from/require allow an explicit extension before the closing quote; import/use need a
+  // non-identifier character on both sides of the name so "a" is not found inside "data".
+  const ext2 = "(\\.[A-Za-z0-9]+)?";
+  const nid = "[^A-Za-z0-9_]";
+  const pat = `(from ['\"][^'\"]*${escaped}${ext2}['\"]|require\\(['\"][^'\"]*${escaped}${ext2}['\"]\\)|import ([^;]*${nid})?${escaped}(${nid}|$)|use ([a-zA-Z0-9_:]*${nid})?${escaped}(${nid}|$)|include [\"<][^\">]*${escaped})`;
   // Use git grep when in repo (faster, respects .gitignore); fall back to grep -r
   // ONLY on a real git failure.
   //

@@ -84,6 +84,10 @@ Failure modes (all exit 0; informational):
 - Dependency injection containers and string-based references (e.g. `service_locator.get("foo")`) are invisible to grep.
 - Re-exports through barrel files inflate or hide reverse-dep count depending on grep pattern.
 - Generated code: a small change in a generator template can have huge ripple invisible to git diff (only the template is in diff).
+- Python dotted imports (`from pkg.foo import x`) and multi-line import lists are missed, and a path that only ends in the file name counts as an importer.
+- The public-API pattern misses Python `async def` and `class`, CommonJS `module.exports` / `exports.x` and Go types and receiver methods.
+- A path outside the repo is scored as an untracked file instead of being refused.
+- Glob characters in a path (`pages/[id].tsx`) hide sibling files from the dependent count, and C-quoted non-ASCII names lose the test credit.
 
 These limitations are documented but not patched. Radius is **informative**, not authoritative.
 

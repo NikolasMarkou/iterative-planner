@@ -403,6 +403,34 @@ describe("blast-radius.mjs — #9: deps + tests signal contributions", () => {
     } finally { removeTempDir(cwd); }
   });
 
+  it("deps signal: require(\"./lib/foo.js\") and export { a } from \"./lib/foo.js\" both count (explicit extension)", () => {
+    const cwd = makeTempDir();
+    try {
+      mkdirSync(join(cwd, "lib"));
+      writeFileSync(join(cwd, "lib", "foo.js"), "exports.a = 1;\n");
+      writeFileSync(join(cwd, "c.js"), 'const f = require("./lib/foo.js");\n');
+      writeFileSync(join(cwd, "r.js"), 'export { a } from "./lib/foo.js";\n');
+      commitAll(cwd);
+      const o = JSON.parse(run(cwd, "lib/foo.js", "--json").stdout.trim());
+      assert.equal(o.signals.deps.count, 2, JSON.stringify(o.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
+  it("deps signal: a name that is only a substring of another word is not an importer (a.js vs ./bar, config.js vs ./configuration)", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "a.js"), "export const a = 1;\n");
+      writeFileSync(join(cwd, "config.js"), "export const c = 1;\n");
+      writeFileSync(join(cwd, "u1.js"), 'import { data } from "./bar";\n');
+      writeFileSync(join(cwd, "u2.js"), 'import x from "./configuration";\n');
+      commitAll(cwd);
+      const a = JSON.parse(run(cwd, "a.js", "--json").stdout.trim());
+      assert.equal(a.signals.deps.count, 0, JSON.stringify(a.signals.deps));
+      const c = JSON.parse(run(cwd, "config.js", "--json").stdout.trim());
+      assert.equal(c.signals.deps.count, 0, JSON.stringify(c.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
   it("deps signal: no importer contributes deps.score=0 (count=0)", () => {
     const cwd = makeTempDir();
     try {
