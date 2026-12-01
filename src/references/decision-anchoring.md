@@ -59,7 +59,7 @@ The validator accepts bare anchors but emits `WARN [anchor-unqualified]` to nudg
 
 ## Formal Grammar
 
-The validator and any tooling MUST recognize anchors via these regex patterns. For the hash, slash, and SQL styles the leading comment marker is language-driven (extension dispatch) and forms part of the match. **The block-comment scan is the exception**: its inner match carries **no comment-marker prefix**, so there the `DECISION` token is recognized anywhere inside a `/* … */` block, not adjacent to the opener (see the Block-comment row and the note beneath the table). The token sequence after the marker is `DECISION`, an optional plan-id prefix `<plan-id>/`, then `D-` followed by exactly three digits, optionally followed by ` [STALE]`, then either end-of-line, whitespace, or `:`.
+The validator and any tooling MUST recognize anchors via these regex patterns. For the hash, slash, and SQL styles the leading comment marker is language-driven (extension dispatch) and forms part of the match. **The block-comment scan is the exception**: its inner match carries **no comment-marker prefix**, so there the `DECISION` token is recognized anywhere inside a `/* … */` block, not adjacent to the opener (see the Block-comment row and the note beneath the table). The token sequence after the marker is `DECISION`, an optional plan-id prefix `<plan-id>/`, then `D-` followed by three or more digits, optionally followed by ` [STALE]`, then either end-of-line, whitespace, or `:`.
 
 ### Plan-id Grammar — one write grammar, one read union
 
@@ -81,11 +81,11 @@ The union **must be non-capturing**. It is interpolated into the anchor regexes 
 
 | Style | Comment marker | Regex (anchor first line) |
 |---|---|---|
-| Hash-comment (Python, Ruby) | `#` | `^\s*#\s+DECISION\s+(?:<plan-id>\/)?D-\d{3}(\s+\[STALE\])?(:|\s|$)` |
-| Slash-comment (JS, TS, Go, Rust, C, C++, Java, Kotlin) | `//` | `^\s*//\s+DECISION\s+(?:<plan-id>\/)?D-\d{3}(\s+\[STALE\])?(:|\s|$)` |
+| Hash-comment (Python, Ruby) | `#` | `^\s*#\s+DECISION\s+(?:<plan-id>\/)?D-\d{3,}(?!\d)(\s+\[STALE\])?(:|\s|$)` |
+| Slash-comment (JS, TS, Go, Rust, C, C++, Java, Kotlin) | `//` | `^\s*//\s+DECISION\s+(?:<plan-id>\/)?D-\d{3,}(?!\d)(\s+\[STALE\])?(:|\s|$)` |
 | Block-comment (`BLOCK_COMMENT_EXTS` only — the 19 slash-comment extensions) — **two-stage; see note below** | `/* */` | outer delimiter-pair scan `/\*([\s\S]*?)\*/`, then a **marker-less** inner match `DECISION\s+(?:<plan-id>\/)?D-NNN(\s+\[STALE\])?` applied to the block body |
 | HTML / Markdown — **two-stage; see note below** | `<!-- -->` | outer delimiter-pair scan `<!--([\s\S]*?)-->`, then a **marker-less** inner match `DECISION\s+(?:<plan-id>\/)?D-NNN(\s+\[STALE\])?` applied to the comment body |
-| SQL | `--` | `^\s*--\s+DECISION\s+(?:<plan-id>\/)?D-\d{3}(\s+\[STALE\])?(:|\s|$)` |
+| SQL | `--` | `^\s*--\s+DECISION\s+(?:<plan-id>\/)?D-\d{3,}(?!\d)(\s+\[STALE\])?(:|\s|$)` |
 
 The plan-id prefix is an **optional non-capturing group** in each regex — `(?:<plan-id>\/)?`, with `<plan-id>` expanded to the read union above. Captured groups (in order): plan-id (if present, captured separately for resolution), STALE marker. Implementations may capture either or both as named groups.
 
@@ -122,7 +122,7 @@ The plan-id prefix is an **optional non-capturing group** in each regex — `(?:
 
 ## Writing About Anchors — Placeholder Ids Are Mandatory
 
-> **Rule.** Documentation examples of anchors — in Markdown **or** in source comments — MUST use placeholder ids (`<plan-id>`, `D-NNN`). A concrete plan-id in **either** grammar, followed by `/D-` and three digits — or a bare `D-` followed by three digits — inside a scanned comment becomes a **real, reportable anchor**.
+> **Rule.** Documentation examples of anchors — in Markdown **or** in source comments — MUST use placeholder ids (`<plan-id>`, `D-NNN`). A concrete plan-id in **either** grammar, followed by `/D-` and three or more digits — or a bare `D-` followed by three or more digits — inside a scanned comment becomes a **real, reportable anchor**.
 
 This rule is **not Markdown-specific**. It holds for every extension in `ANCHOR_SOURCE_EXTS`.
 
@@ -132,7 +132,7 @@ The canonical instance is `CHANGELOG.md:331` — the release note describing a p
 
 The hazard is **not** confined to Markdown. The same trap fired inside `src/scripts/validate-plan.mjs` — a `.mjs` file, where the block scan correctly still runs — when a `NOTE:` comment reproduced that snippet verbatim. Describe block-comment delimiters in prose; do not reproduce a delimiter pair around a concrete id.
 
-Placeholder examples are inert **by construction**, not by exclusion list: `<plan-id>` fails **both** halves of the read union (the date digits and the hex tail are letters), and `D-NNN` fails `D-\d{3}`. Neither can ever be reported. The same holds for the shape placeholders `plan-YYYY-MM-DDTHHMMSS-XXXXXXXX` and `plan_YYYY-MM-DD_XXXXXXXX` used throughout this file.
+Placeholder examples are inert **by construction**, not by exclusion list: `<plan-id>` fails **both** halves of the read union (the date digits and the hex tail are letters), and `D-NNN` fails `D-\d{3,}`. Neither can ever be reported. The same holds for the shape placeholders `plan-YYYY-MM-DDTHHMMSS-XXXXXXXX` and `plan_YYYY-MM-DD_XXXXXXXX` used throughout this file.
 
 ## Multi-line Anchors
 

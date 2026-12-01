@@ -38,7 +38,7 @@ total floor is `-1 + 0 + -1 = -2`, not `-3`.
 |-------|--------|--------|
 | > +1.0 for 2 iterations | **Converging** | Strong case for CLOSE (pending criteria) |
 | 0.0 to +1.0 | **Progressing** | Continue current approach |
-| -1.0 to 0.0 for 2 iterations | **Stalling** | Consider PIVOT or decomposition early |
+| -1.0 to below 0.0 for 2 iterations | **Stalling** | Consider PIVOT or decomposition early |
 | < -1.0 for 2 iterations | **Diverging** | Trigger decomposition analysis (don't wait for iteration 5) |
 
 ### Where to Record
@@ -81,7 +81,7 @@ Add to each PIVOT entry in `decisions.md`:
 **Context**: Token validation still failing on edge cases
 **Pivot Direction**: simplify validation
 **Direction History**: add caching → simplify auth → add caching → simplify validation
-**Momentum**: 1/3 = 0.33 (oscillating — 2 direction reversals)
+**Momentum**: 0/3 = 0.00 (oscillating: 3 direction reversals)
 ...
 ```
 
@@ -90,7 +90,7 @@ Add to each PIVOT entry in `decisions.md`:
 | Momentum | Signal | Action |
 |----------|--------|--------|
 | >= 0.7 | **Consistent** | PIVOTs are refining, not reversing. Continue. |
-| 0.3 - 0.7 | **Mixed** | Review whether the plan's framing is wrong, not just the approach. |
+| 0.3 to below 0.7 | **Mixed** | Review whether the plan's framing is wrong, not just the approach. |
 | < 0.3 | **Oscillating** | Strong signal for decomposition. Log in decisions.md: "Momentum < 0.3 — oscillation detected. Consider splitting goal into independent sub-plans." |
 
 ### How to Classify Direction
