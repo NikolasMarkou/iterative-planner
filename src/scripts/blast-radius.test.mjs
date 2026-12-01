@@ -491,6 +491,24 @@ describe("blast-radius.mjs — #9: deps + tests signal contributions", () => {
     } finally { removeTempDir(cwd); }
   });
 
+  it("deps signal: a name inside a query or hash after a slash is not an importer, a leading # specifier still is (./bar?x=/foo, ./bar#a/foo no; #internal/foo yes)", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "foo.js"), "export const f = 1;\n");
+      writeFileSync(join(cwd, "u1.js"), 'import a from "./bar?x=/foo";\n');
+      writeFileSync(join(cwd, "u2.js"), 'export { b } from "./bar#a/foo";\n');
+      writeFileSync(join(cwd, "u3.js"), 'const c = require("./bar?x=/foo");\n');
+      writeFileSync(join(cwd, "u4.js"), 'import "./bar?x=/foo";\n');
+      commitAll(cwd);
+      const o = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
+      assert.equal(o.signals.deps.count, 0, JSON.stringify(o.signals.deps));
+      writeFileSync(join(cwd, "u5.js"), 'import d from "#internal/foo";\n');
+      commitAll(cwd);
+      const p = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
+      assert.equal(p.signals.deps.count, 1, JSON.stringify(p.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
   it("deps signal: unquoted idioms and quoted side-effect imports still count (Python import foo, Java import com.x.foo, Rust use crate::foo, import \"./foo.js\")", () => {
     const cwd = makeTempDir();
     try {

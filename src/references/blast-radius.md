@@ -87,10 +87,11 @@ Failure modes (all exit 0; informational):
 - `from`, `require` and `export ... from` count only when the name starts a path segment (after `/` or `\`) and carries at most one extension, so `./data.js` is not an importer of `a.js`.
 - `import` and `use` match the name between non-identifier characters, and a hyphen or a dot in a quoted path is never a boundary, so `./my-foo` and `./foo.module.css` do not count for `foo.js`.
 - `#include` needs the name at the start of a path segment with at most one extension, so `#include "data.h"` is not an importer of `a.c`.
-- A query or hash after the path (`./foo?raw`, `./foo.js?worker`) still counts in `from`, `require` and a quoted `import`, but only after the name.
+- A query or hash after the path (`./foo?raw`, `./foo.js?worker`) counts in `from`, `require` and a quoted `import`, but only after the name: a name inside the query or hash (`./bar?x=/foo`) does not, while a leading `#` specifier (`#internal/foo`) does.
 - Python `from X import y` (plain, relative or dotted: `from foo import x`, `from .foo import x`, `from pkg.foo import x`) is missed.
 - A dynamic `import("./foo.js")` with no space after `import` is missed.
-- Multi-line import lists and a name that follows `import` after a quote on the same line are missed.
+- Go `import ( ... )` blocks and Python parenthesized imports (`from pkg import (` over several lines) are missed; a multi-line JS `import { ... } from "./foo"` is found through its closing `from` line.
+- A name that follows `import` after a quote on the same line is missed.
 - The public-API pattern misses Python `async def` and `class`, CommonJS `module.exports` / `exports.x` and Go types and receiver methods.
 - A path outside the repo is scored as an untracked file instead of being refused.
 - Glob characters in a path (`pages/[id].tsx`) hide sibling files from the dependent count, and C-quoted non-ASCII names lose the test credit.
