@@ -556,7 +556,7 @@ git checkout abc123f -- app/middleware/auth.rb config/initializers/session.rb
 rm lib/session/token_service.rb
 # If checkpoints/cp-001-iter2.lockfiles/ exists, restore + reinstall:
 cp -R checkpoints/cp-001-iter2.lockfiles/. . # restores lockfiles the checkout above did not cover; keeps repo-relative paths
-npm ci                                       # or: cargo build / poetry install / bundle install / go mod download
+npm ci                                       # or the ecosystem's strict install: npm ci / pnpm install --frozen-lockfile / yarn install --frozen-lockfile / cargo build / poetry install --sync / uv sync / pip install -r requirements.txt / bundle install / go mod download / composer install / mix deps.get
 ```
 
 **Sibling-directory convention**: lockfile copies live in `{plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/` — a sibling directory next to the `cp-NNN-iterN.md` file, NOT inside the markdown. The `.md` file only lists the relative paths under `## Lockfiles snapshotted:`.
@@ -567,7 +567,7 @@ npm ci                                       # or: cargo build / poetry install 
 
 **Security**: never snapshot `.env`, `.env.local`, or any file matched by `.gitignore` that may carry secrets. Only `.env.example` / `.env.template` (explicitly git-tracked, secret-free) are eligible, and even then prefer `git checkout -- .env.example` over manual copy.
 
-**Restore order**: (1) `git checkout <hash> -- .` first — a full-tree checkout restores any git-tracked lockfile to its pre-step state; (2) `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` — restores any snapshotted lockfile that step (1) did not cover (a limited `git checkout <hash> -- <files>` leaves a lockfile changed by an install as it was) and is harmless when step (1) already restored it; gitignored lockfiles are never snapshotted, so this step does not restore them; (3) run the package manager's restore command (`npm ci`, `cargo build`, `poetry install`, `bundle install`, `go mod download`) to materialize `node_modules/` / `target/` / `.venv/` from the restored lockfile. `npm ci` (not `npm install`) is correct — it installs exactly from the lockfile and errors on mismatch.
+**Restore order**: (1) `git checkout <hash> -- .` first, with `<hash>` the checkpoint being restored (for a nuclear revert `cp-000-iter1`) — a full-tree checkout restores any git-tracked lockfile to its pre-step state; (2) `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` with the snapshot of that same checkpoint, never a later one — restores any snapshotted lockfile that step (1) did not cover (a limited `git checkout <hash> -- <files>` leaves a lockfile changed by an install as it was) and is harmless when step (1) already restored it; gitignored lockfiles are never snapshotted, so this step does not restore them; (3) run the package manager's restore command (`npm ci` / `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile` / `cargo build` / `poetry install --sync` / `uv sync` / `pip install -r requirements.txt` / `bundle install` / `go mod download` / `composer install` / `mix deps.get`) to materialize `node_modules/` / `target/` / `.venv/` / `vendor/` / `deps/` / `_build/` from the restored lockfile. `npm ci` (not `npm install`) is correct — it installs exactly from the lockfile and errors on mismatch.
 
 ### When to Checkpoint
 - **Iteration 1, first EXECUTE**: `cp-000-iter1.md` = clean starting state (nuclear fallback)

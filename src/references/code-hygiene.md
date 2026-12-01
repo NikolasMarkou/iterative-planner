@@ -36,10 +36,10 @@ Successful steps already committed. Applies only to failed step.
 3. Log reverted files in `decisions.md`.
 4. Append a `REVERT(file)` line to `{plan-dir}/changelog.md` for each reverted file (one line per file). Reason: `revert: <what failed>`. Append-only — never delete the original lines that recorded the failed edits.
 5. **Post-git restore** (when reverting through a step that touched a manifest):
-   - If `{plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/` exists OR the reverted commit modified a tracked lockfile (`package-lock.json`, `Cargo.lock`, `poetry.lock`, `Gemfile.lock`, `go.sum`, `composer.lock`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `mix.lock`):
-     1. If snapshot directory exists, `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` copies it back with its repo-relative paths. It restores any snapshotted lockfile the checkout did not cover (a limited `git checkout <hash> -- <files>`) and is harmless when the checkout already restored it; gitignored lockfiles are never snapshotted.
-     2. Run the ecosystem's strict-fidelity install: `npm ci` / `cargo build` / `poetry install --sync` / `bundle install` / `go mod download` / `composer install` / `mix deps.get`.
-     3. Verify `node_modules/` / `target/` / `.venv/` / `vendor/` matches the lockfile state. The revert is NOT complete until this finishes successfully.
+   - If `{plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/` exists OR the reverted commit modified a tracked lockfile (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`, `uv.lock`, `requirements*.txt`, `Gemfile.lock`, `go.sum`, `composer.lock`, `mix.lock`):
+     1. If snapshot directory exists, `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` (the snapshot taken for the failed step) copies it back with its repo-relative paths. It restores any snapshotted lockfile the checkout did not cover (a limited `git checkout <hash> -- <files>`) and is harmless when the checkout already restored it; gitignored lockfiles are never snapshotted.
+     2. Run the ecosystem's strict-fidelity install: `npm ci` / `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile` / `cargo build` / `poetry install --sync` / `uv sync` / `pip install -r requirements.txt` / `bundle install` / `go mod download` / `composer install` / `mix deps.get`.
+     3. Verify `node_modules/` / `target/` / `.venv/` / `vendor/` / `deps/` / `_build/` matches the lockfile state. The revert is NOT complete until this finishes successfully.
    - If the reverted commits did NOT touch a manifest, skip — `git checkout` is sufficient.
 
 Codebase after failed step = last successful commit. No half-applied changes, no debug code, no commented-out attempts.
@@ -57,10 +57,10 @@ Read `checkpoints/*` first — know your rollback options. Decide explicitly:
 3. **Default when unsure**: revert to latest checkpoint. Safer than debugging stale state from a different approach.
 4. **No partial work.** Known-good before PLAN = tests pass, no uncommitted changes, no dead code.
 5. **Post-git restore** (when reverting through a step that touched a manifest — applies only when keep-vs-revert decides REVERT):
-   - If `{plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/` exists OR the reverted commit modified a tracked lockfile (`package-lock.json`, `Cargo.lock`, `poetry.lock`, `Gemfile.lock`, `go.sum`, `composer.lock`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `mix.lock`):
-     1. If snapshot directory exists, `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` copies it back with its repo-relative paths. It restores any snapshotted lockfile the checkout did not cover (a limited `git checkout <hash> -- <files>`) and is harmless when the checkout already restored it; gitignored lockfiles are never snapshotted.
-     2. Run the ecosystem's strict-fidelity install: `npm ci` / `cargo build` / `poetry install --sync` / `bundle install` / `go mod download` / `composer install` / `mix deps.get`.
-     3. Verify `node_modules/` / `target/` / `.venv/` / `vendor/` matches the lockfile state. The revert is NOT complete until this finishes successfully.
+   - If `{plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/` exists OR the reverted commit modified a tracked lockfile (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`, `uv.lock`, `requirements*.txt`, `Gemfile.lock`, `go.sum`, `composer.lock`, `mix.lock`):
+     1. If snapshot directory exists, `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` (the snapshot of the checkpoint you reverted to, never a later one) copies it back with its repo-relative paths. It restores any snapshotted lockfile the checkout did not cover (a limited `git checkout <hash> -- <files>`) and is harmless when the checkout already restored it; gitignored lockfiles are never snapshotted.
+     2. Run the ecosystem's strict-fidelity install: `npm ci` / `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile` / `cargo build` / `poetry install --sync` / `uv sync` / `pip install -r requirements.txt` / `bundle install` / `go mod download` / `composer install` / `mix deps.get`.
+     3. Verify `node_modules/` / `target/` / `.venv/` / `vendor/` / `deps/` / `_build/` matches the lockfile state. The revert is NOT complete until this finishes successfully.
    - If the reverted commits did NOT touch a manifest, skip — `git checkout` is sufficient.
 
 PIVOT never appends to `changelog.md`; it only reads it. The ledger is written by the step that made the edits, and a `REVERT(file)` line belongs to the failed step path above, so the absence of a changelog step here is deliberate rather than a gap.
@@ -75,10 +75,10 @@ git checkout <cp-000-commit> -- .  # revert to initial checkpoint
 Log: "NUCLEAR REVERT to initial state. All N iterations reverted. Stashed for recovery."
 
 **Post-git restore** (when reverting through a step that touched a manifest):
-- If `{plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/` exists OR the reverted commit modified a tracked lockfile (`package-lock.json`, `Cargo.lock`, `poetry.lock`, `Gemfile.lock`, `go.sum`, `composer.lock`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `mix.lock`):
-  1. If snapshot directory exists, `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` copies it back with its repo-relative paths. It restores any snapshotted lockfile the checkout did not cover (a limited `git checkout <hash> -- <files>`) and is harmless when the checkout already restored it; gitignored lockfiles are never snapshotted.
-  2. Run the ecosystem's strict-fidelity install: `npm ci` / `cargo build` / `poetry install --sync` / `bundle install` / `go mod download` / `composer install` / `mix deps.get`.
-  3. Verify `node_modules/` / `target/` / `.venv/` / `vendor/` matches the lockfile state. The revert is NOT complete until this finishes successfully.
+- If `{plan-dir}/checkpoints/cp-NNN-iterN.lockfiles/` exists OR the reverted commit modified a tracked lockfile (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`, `uv.lock`, `requirements*.txt`, `Gemfile.lock`, `go.sum`, `composer.lock`, `mix.lock`):
+  1. If snapshot directory exists, `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` (the snapshot of the checkpoint you reverted to, `cp-000-iter1.lockfiles/`, never a later checkpoint's) copies it back with its repo-relative paths. It restores any snapshotted lockfile the checkout did not cover (a limited `git checkout <hash> -- <files>`) and is harmless when the checkout already restored it; gitignored lockfiles are never snapshotted.
+  2. Run the ecosystem's strict-fidelity install: `npm ci` / `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile` / `cargo build` / `poetry install --sync` / `uv sync` / `pip install -r requirements.txt` / `bundle install` / `go mod download` / `composer install` / `mix deps.get`.
+  3. Verify `node_modules/` / `target/` / `.venv/` / `vendor/` / `deps/` / `_build/` matches the lockfile state. The revert is NOT complete until this finishes successfully.
 - If the reverted commits did NOT touch a manifest, skip — `git checkout` is sufficient.
 
 ## Irreversible Operations
