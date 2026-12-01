@@ -66,7 +66,7 @@ Before writing any code:
    - **Security gates**: NEVER `cp` `.env` files. NEVER `cp` any file matching `.gitignore` patterns. NEVER `cp` files containing the substrings `SECRET`, `PRIVATE_KEY`, `TOKEN`, `PASSWORD` (sanity belt — lockfiles never carry these, but a stray file might).
 3. **Populate `cp-NNN-iterN.md`**:
    - `## Lockfiles snapshotted:` — list the relative paths under `cp-NNN-iterN.lockfiles/` (one per line), or `- none (no package manager touched)`.
-   - Extend `## Rollback:` to include the package manager's restore command (`npm ci`, or detected equivalent: `cargo build` / `poetry install` / `bundle install` / `go mod download`).
+   - Extend `## Rollback:` to include the snapshot copy `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` (it restores any snapshotted lockfile a limited `git checkout` did not cover, and is harmless when the checkout already restored it), then the package manager's restore command (`npm ci`, or detected equivalent: `cargo build` / `poetry install` / `bundle install` / `go mod download` / `mix deps.get`).
 4. **Pure-code-edit steps**: lockfile snapshotting is NOT required. Still emit a `## Lockfiles snapshotted:` section containing the single line `- none (no package manager touched)` so every checkpoint has a uniform shape.
 
 ## Per-Edit Changelog (MANDATORY, v2.15.0+)

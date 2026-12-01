@@ -555,7 +555,7 @@ Name: `cp-NNN-iterN.md` — NNN increments globally, iterN = iteration when crea
 git checkout abc123f -- app/middleware/auth.rb config/initializers/session.rb
 rm lib/session/token_service.rb
 # If checkpoints/cp-001-iter2.lockfiles/ exists, restore + reinstall:
-cp -R checkpoints/cp-001-iter2.lockfiles/. . # no-op for tracked lockfiles; keeps repo-relative paths
+cp -R checkpoints/cp-001-iter2.lockfiles/. . # restores lockfiles the checkout above did not cover; keeps repo-relative paths
 npm ci                                       # or: cargo build / poetry install / bundle install / go mod download
 ```
 
@@ -567,7 +567,7 @@ npm ci                                       # or: cargo build / poetry install 
 
 **Security**: never snapshot `.env`, `.env.local`, or any file matched by `.gitignore` that may carry secrets. Only `.env.example` / `.env.template` (explicitly git-tracked, secret-free) are eligible, and even then prefer `git checkout -- .env.example` over manual copy.
 
-**Restore order**: (1) `git checkout <hash> -- .` first — this automatically restores any git-tracked lockfile to its pre-step state; (2) optionally `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` — a no-op for tracked lockfiles, which step (1) already restored; gitignored lockfiles are never snapshotted, so this step does not restore them; (3) run the package manager's restore command (`npm ci`, `cargo build`, `poetry install`, `bundle install`, `go mod download`) to materialize `node_modules/` / `target/` / `.venv/` from the restored lockfile. `npm ci` (not `npm install`) is correct — it installs exactly from the lockfile and errors on mismatch.
+**Restore order**: (1) `git checkout <hash> -- .` first — a full-tree checkout restores any git-tracked lockfile to its pre-step state; (2) `cp -R checkpoints/cp-NNN-iterN.lockfiles/. .` — restores any snapshotted lockfile that step (1) did not cover (a limited `git checkout <hash> -- <files>` leaves a lockfile changed by an install as it was) and is harmless when step (1) already restored it; gitignored lockfiles are never snapshotted, so this step does not restore them; (3) run the package manager's restore command (`npm ci`, `cargo build`, `poetry install`, `bundle install`, `go mod download`) to materialize `node_modules/` / `target/` / `.venv/` from the restored lockfile. `npm ci` (not `npm install`) is correct — it installs exactly from the lockfile and errors on mismatch.
 
 ### When to Checkpoint
 - **Iteration 1, first EXECUTE**: `cp-000-iter1.md` = clean starting state (nuclear fallback)
