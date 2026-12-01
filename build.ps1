@@ -472,7 +472,7 @@ function Invoke-Test {
     Invoke-Lint
 
     # check-test-count.mjs is the ONE suite runner (it enumerates every src/scripts/*.test.mjs, runs the
-    # suite once, fails on any failing test and on a mismatch between TEST_COUNT and the live passed plus skipped count). Do not add a separate
+    # suite once, fails on any failing test and on a mismatch between TEST_COUNT and the live pass count, plus skipped on win32 only; a skip elsewhere fails). Do not add a separate
     # `node --test` here: that paid for the whole suite twice. 1:1 with the Makefile test target.
     Write-Host "Running all test suites and checking TEST_COUNT against the live result..." -ForegroundColor Yellow
 

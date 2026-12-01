@@ -1,10 +1,10 @@
 {
   "CLAUDE.md": {
-    "ceiling": 8.01,
+    "ceiling": 7.99,
     "markers": 30
   },
   "README.md": {
-    "ceiling": 5.51,
+    "ceiling": 5.49,
     "markers": 44
   },
   "src/SKILL.md": {

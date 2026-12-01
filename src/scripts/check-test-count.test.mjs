@@ -217,18 +217,44 @@ describe("check-test-count — evaluate", () => {
     assert.match(r.stdout.join("\n"), /PASS/);
   });
 
-  it("skipped tests count toward TEST_COUNT: pass 3 + skipped 1 passes against 4, fails against 3", () => {
+  it("on win32, skipped tests count toward TEST_COUNT: pass 3 + skipped 1 passes against 4, fails against 3", () => {
     for (const tapText of [TAP_SKIPPED, SPEC_SKIPPED]) {
-      const ok = evaluate({ tapText, testCountRaw: "4" });
+      const ok = evaluate({ tapText, testCountRaw: "4", platform: "win32" });
       assert.strictEqual(ok.exitCode, 0);
       assert.match(ok.stdout.join("\n"), /3 passing \+ 1 skipped = 4/);
-      const bad = evaluate({ tapText, testCountRaw: "3" });
+      const bad = evaluate({ tapText, testCountRaw: "3", platform: "win32" });
       assert.strictEqual(bad.exitCode, 1);
       const msg = bad.stderr.join("\n");
       assert.match(msg, /TEST_COUNT says 3/);
       assert.match(msg, /3 passing \+ 1 skipped = 4/);
       assert.match(msg, /update TEST_COUNT/i);
     }
+  });
+
+  it("on a non-win32 platform, any skipped test fails even when the count lines up, and the message names the skip", () => {
+    for (const platform of ["linux", "darwin"]) {
+      for (const tapText of [TAP_SKIPPED, SPEC_SKIPPED]) {
+        const r = evaluate({ tapText, testCountRaw: "4", platform });
+        assert.strictEqual(r.exitCode, 1, `platform=${platform}`);
+        assert.deepStrictEqual(r.stdout, [], "no PASS line when a test is skipped");
+        const msg = r.stderr.join("\n");
+        assert.match(msg, /1 skipped test\(s\)/);
+        assert.match(msg, /only expected on win32/);
+        assert.match(msg, /re-enabled|justif/i);
+      }
+    }
+  });
+
+  it("the platform defaults to process.platform", () => {
+    const r = evaluate({ tapText: TAP_SKIPPED, testCountRaw: "4" });
+    assert.strictEqual(r.exitCode, process.platform === "win32" ? 0 : 1);
+  });
+
+  it("on a non-win32 platform, zero skipped still passes", () => {
+    const r = evaluate({ tapText: TAP_GREEN, testCountRaw: "4", platform: "linux" });
+    assert.strictEqual(r.exitCode, 0);
+    assert.strictEqual(r.stderr.length, 0);
+    assert.match(r.stdout.join("\n"), /PASS/);
   });
 
   it("mismatch: exit 1 and the message names BOTH numbers", () => {

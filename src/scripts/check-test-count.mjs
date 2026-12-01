@@ -24,13 +24,15 @@
 // passed — it does not exist on early Node 18.x and would break the documented Node 18+ floor — so
 // the parser accepts BOTH summary shapes instead.
 //
-// TEST_COUNT means pass + skipped. A skipped test is still a counted test (Node lists it in both
-// `tests` and `skipped`), and a test that is skipped on one platform (the POSIX sh-shim tests on
-// Windows) would otherwise make the gate disagree between platforms. On Linux skipped is 0, so the
-// number is the plain pass count there.
+// TEST_COUNT means pass + skipped, but skipped is only legitimate on win32. A skipped test is still
+// a counted test (Node lists it in both `tests` and `skipped`), and the POSIX sh-shim tests are skipped
+// on Windows, so there the gate compares TEST_COUNT to pass + skipped. On any other platform a skipped
+// test is a disabled test: the gate FAILS on it, so a `skip` cannot hide a test while TEST_COUNT still
+// lines up. `evaluate` takes the platform as an optional input (default `process.platform`) so tests
+// can inject it.
 //
 // Exit codes: 0 = TEST_COUNT matches the live passed plus skipped count and the suite is green.
-//             1 = mismatch, any failing test, unparseable TAP, or missing TEST_COUNT.
+//             1 = mismatch, any failing test, a skipped test off win32, unparseable TAP, or missing TEST_COUNT.
 //
 // Pure functions (parseTapSummary / parseTestCount / evaluate) are importable
 // without side effects via the isEntryPoint guard — the test suite exercises them
@@ -131,10 +133,12 @@ export function failureExcerpt(tapText) {
 /**
  * Pure comparison of a captured test run against the declared TEST_COUNT (compared to pass + skipped).
  * No I/O — the CLI supplies the captured TAP text and the raw TEST_COUNT contents.
- * @param {{tapText?: string, testCountRaw?: string|null, childStatus?: number|null}} input
+ * Contract: `platform` (default `process.platform`) decides whether skips are legitimate: only "win32"
+ * may report skipped tests; on any other platform skipped > 0 is a failure.
+ * @param {{tapText?: string, testCountRaw?: string|null, childStatus?: number|null, platform?: string}} input
  * @returns {{exitCode: number, stdout: string[], stderr: string[], summary: object}}
  */
-export function evaluate({ tapText = "", testCountRaw = null, childStatus = 0 } = {}) {
+export function evaluate({ tapText = "", testCountRaw = null, childStatus = 0, platform = process.platform } = {}) {
   const stdout = [];
   const stderr = [];
   const summary = parseTapSummary(tapText);
@@ -152,6 +156,15 @@ export function evaluate({ tapText = "", testCountRaw = null, childStatus = 0 } 
   if (summary.fail > 0) {
     stderr.push(
       `check-test-count: FAIL — the suite reports ${summary.fail} failing test(s). Fix the suite before trusting TEST_COUNT.`,
+    );
+    failed = true;
+  }
+
+  // Skips are only legitimate on win32 (the POSIX-only tests). Elsewhere a skip is a disabled test, and
+  // counting it toward TEST_COUNT would let a `skip` hide it while the numbers still line up.
+  if (summary.skipped > 0 && platform !== "win32") {
+    stderr.push(
+      `check-test-count: FAIL — the suite reports ${summary.skipped} skipped test(s) on ${platform}. Skipped tests are only expected on win32 (the POSIX-only tests); a disabled test must be re-enabled or the skip justified.`,
     );
     failed = true;
   }
