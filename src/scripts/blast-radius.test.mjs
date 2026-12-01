@@ -433,6 +433,21 @@ describe("blast-radius.mjs — #9: deps + tests signal contributions", () => {
     } finally { removeTempDir(cwd); }
   });
 
+  it("deps signal: a name that is only the tail of another path segment is not an importer even with an extension (a.js vs ./data.js, config.js vs ./myconfig.js)", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "a.js"), "export const a = 1;\n");
+      writeFileSync(join(cwd, "config.js"), "export const c = 1;\n");
+      writeFileSync(join(cwd, "u1.js"), 'const d = require("./data.js");\n');
+      writeFileSync(join(cwd, "u2.js"), 'export { q } from "./myconfig.js";\n');
+      commitAll(cwd);
+      const a = JSON.parse(run(cwd, "a.js", "--json").stdout.trim());
+      assert.equal(a.signals.deps.count, 0, JSON.stringify(a.signals.deps));
+      const c = JSON.parse(run(cwd, "config.js", "--json").stdout.trim());
+      assert.equal(c.signals.deps.count, 0, JSON.stringify(c.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
   it("deps signal: no importer contributes deps.score=0 (count=0)", () => {
     const cwd = makeTempDir();
     try {
