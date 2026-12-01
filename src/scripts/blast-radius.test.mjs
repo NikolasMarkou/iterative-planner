@@ -658,8 +658,8 @@ describe("blast-radius.mjs — defect #1: untracked (CREATE) files are scored fr
 // These tests assert on the INVOCATION, not just the result: a PATH shim records the
 // argv grep is actually spawned with (see makeShimDir above). A test that only checked
 // `count === 0` would pass both pre- and post-fix.
-describe("blast-radius.mjs — defect #2: git-grep no-match is a result, not an error", POSIX_ONLY, () => {
-  it("zero reverse-dependents -> deps.count=0 AND the grep fallback is NEVER spawned", () => {
+describe("blast-radius.mjs — defect #2: git-grep no-match is a result, not an error", () => {
+  it("zero reverse-dependents -> deps.count=0 AND the grep fallback is NEVER spawned", POSIX_ONLY, () => {
     const cwd = makeTempDir();
     const { dir: shim, log } = makeShimDir();
     try {
@@ -675,7 +675,7 @@ describe("blast-radius.mjs — defect #2: git-grep no-match is a result, not an 
     } finally { removeTempDir(cwd); removeTempDir(shim); }
   });
 
-  it("exec count: no-match path spawns grep 0 times; the real-failure path spawns it exactly 1 time", () => {
+  it("exec count: no-match path spawns grep 0 times; the real-failure path spawns it exactly 1 time", POSIX_ONLY, () => {
     // The perf half of the defect: pre-fix, the zero-dep case paid an extra
     // whole-tree subprocess (up to the 1500ms timeout). Asserting the exec count is
     // the deterministic form of "no slower than the git-grep path".
@@ -699,7 +699,7 @@ describe("blast-radius.mjs — defect #2: git-grep no-match is a result, not an 
     }
   });
 
-  it("when the fallback DOES fire (git grep errors, status 128), its argv carries all four --exclude-dir flags", () => {
+  it("when the fallback DOES fire (git grep errors, status 128), its argv carries all four --exclude-dir flags", POSIX_ONLY, () => {
     const cwd = makeTempDir();
     const { dir: shim, log } = makeShimDir({ failGitGrep: true });
     try {
@@ -721,7 +721,7 @@ describe("blast-radius.mjs — defect #2: git-grep no-match is a result, not an 
     } finally { removeTempDir(cwd); removeTempDir(shim); }
   });
 
-  it("REGRESSION PIN: a file WITH reverse-dependents keeps the exact same count, score and tier", () => {
+  it("REGRESSION PIN: a file WITH reverse-dependents keeps the exact same count, score and tier", POSIX_ONLY, () => {
     // Same fixture as the tier-boundary suite's score-3 case (shared=2 + deps=1).
     // If the no-match short-circuit ever leaks into the has-matches path, this moves.
     const cwd = makeTempDir();
@@ -738,7 +738,7 @@ describe("blast-radius.mjs — defect #2: git-grep no-match is a result, not an 
     } finally { removeTempDir(cwd); }
   });
 
-  it("6 reverse-dependents still score deps=2 (the count -> score tiers are untouched)", () => {
+  it("6 reverse-dependents still score deps=2 (the count -> score tiers are untouched)", POSIX_ONLY, () => {
     const cwd = makeTempDir();
     try {
       writeFileSync(join(cwd, "core.js"), "export const c=1;\n");
@@ -848,7 +848,7 @@ describe("blast-radius.mjs — F1: CWD-invariant scoring (root-frame signals)", 
 
 // plan-2026-11-08-b464ad63 step 9 (scripts-core #5, #11): UNKNOWN on timeout / failed search,
 // self-exclusion in the fallback's frame, short-basename test credit.
-describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understated tier", POSIX_ONLY, () => {
+describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understated tier", () => {
   function shimDirWith(gitBody, grepBody) {
     const dir = join(tmpdir(), `radius-shim2-${randomBytes(4).toString("hex")}`);
     mkdirSync(dir, { recursive: true });
@@ -871,7 +871,7 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
     return { stdout: r.stdout ?? "", exitCode: r.status ?? 1 };
   }
 
-  it("a timed-out `git grep` yields radius:UNKNOWN(timeout), exit 0", () => {
+  it("a timed-out `git grep` yields radius:UNKNOWN(timeout), exit 0", POSIX_ONLY, () => {
     const repo = makeTempDir();
     const shim = shimDirWith('if [ "$1" = "grep" ]; then sleep 4; fi');
     try {
@@ -895,7 +895,7 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
     } finally { removeTempDir(repo); removeTempDir(shim); }
   });
 
-  it("git grep AND the grep fallback both failing yields radius:UNKNOWN(grep-failed)", () => {
+  it("git grep AND the grep fallback both failing yields radius:UNKNOWN(grep-failed)", POSIX_ONLY, () => {
     const repo = makeTempDir();
     const shim = shimDirWith('if [ "$1" = "grep" ]; then exit 128; fi', "exit 2");
     try {
@@ -905,7 +905,7 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
     } finally { removeTempDir(repo); removeTempDir(shim); }
   });
 
-  it("fallback path: the file's own `./path` line is not counted as its own reverse dependency", () => {
+  it("fallback path: the file's own `./path` line is not counted as its own reverse dependency", POSIX_ONLY, () => {
     const repo = makeTempDir();
     const shim = shimDirWith('if [ "$1" = "grep" ]; then exit 128; fi');
     try {
@@ -917,7 +917,7 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
     } finally { removeTempDir(repo); removeTempDir(shim); }
   });
 
-  it("a 1-2 character basename does not earn the test credit from an unrelated test file", () => {
+  it("a 1-2 character basename does not earn the test credit from an unrelated test file", POSIX_ONLY, () => {
     const repo = makeTempDir();
     try {
       writeFileSync(join(repo, "a.js"), "export const a = 1;\n");

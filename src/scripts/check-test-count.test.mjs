@@ -97,6 +97,29 @@ const SPEC_WITH_FAILURES = `✖ budget check fires (1.2ms)
 ℹ fail 3
 `;
 
+// A run with one skipped test (the Windows shape: tests = pass + skipped).
+const TAP_SKIPPED = `1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+`;
+
+const SPEC_SKIPPED = `ℹ tests 4
+ℹ pass 3
+ℹ fail 0
+ℹ skipped 1
+`;
+
+// A summary with no skipped line at all (a reporter shape that omits it).
+const TAP_NO_SKIPPED_LINE = `# tests 4
+# pass 4
+# fail 0
+`;
+
 const TAP_MALFORMED = `TypeError: Cannot read properties of undefined (reading 'x')
     at file:///repo/src/scripts/thing.mjs:12:5
 `;
@@ -134,6 +157,13 @@ describe("check-test-count — parseTapSummary", () => {
     assert.strictEqual(r.tests, 4);
     const f = parseTapSummary(SPEC_WITH_FAILURES);
     assert.strictEqual(f.fail, 3);
+  });
+
+  it("skipped: TAP `# skipped 1` and spec `ℹ skipped 1` both parse; a summary without the line reads 0", () => {
+    assert.strictEqual(parseTapSummary(TAP_SKIPPED).skipped, 1);
+    assert.strictEqual(parseTapSummary(SPEC_SKIPPED).skipped, 1);
+    assert.strictEqual(parseTapSummary(TAP_GREEN).skipped, 0);
+    assert.strictEqual(parseTapSummary(TAP_NO_SKIPPED_LINE).skipped, 0);
   });
 
   it("spec reporter: failureExcerpt picks up ✖ lines", () => {
@@ -185,6 +215,20 @@ describe("check-test-count — evaluate", () => {
     assert.strictEqual(r.exitCode, 0);
     assert.strictEqual(r.stderr.length, 0);
     assert.match(r.stdout.join("\n"), /PASS/);
+  });
+
+  it("skipped tests count toward TEST_COUNT: pass 3 + skipped 1 passes against 4, fails against 3", () => {
+    for (const tapText of [TAP_SKIPPED, SPEC_SKIPPED]) {
+      const ok = evaluate({ tapText, testCountRaw: "4" });
+      assert.strictEqual(ok.exitCode, 0);
+      assert.match(ok.stdout.join("\n"), /3 passing \+ 1 skipped = 4/);
+      const bad = evaluate({ tapText, testCountRaw: "3" });
+      assert.strictEqual(bad.exitCode, 1);
+      const msg = bad.stderr.join("\n");
+      assert.match(msg, /TEST_COUNT says 3/);
+      assert.match(msg, /3 passing \+ 1 skipped = 4/);
+      assert.match(msg, /update TEST_COUNT/i);
+    }
   });
 
   it("mismatch: exit 1 and the message names BOTH numbers", () => {

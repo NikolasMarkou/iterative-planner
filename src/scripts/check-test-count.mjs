@@ -2,7 +2,7 @@
 // Requires Node.js 18+
 //
 // check-test-count — executable gate verifying that the `TEST_COUNT` file matches
-// the number of tests the suite ACTUALLY passes.
+// the number of tests the suite ACTUALLY runs to a green or skipped result (pass + skipped).
 //
 // Why this exists (audit defect #7): `check-readme-parity.mjs` compares the README
 // badge against `TEST_COUNT` — but if BOTH are stale it passes. Nothing compared
@@ -24,7 +24,12 @@
 // passed — it does not exist on early Node 18.x and would break the documented Node 18+ floor — so
 // the parser accepts BOTH summary shapes instead.
 //
-// Exit codes: 0 = TEST_COUNT matches the live pass count and the suite is green.
+// TEST_COUNT means pass + skipped. A skipped test is still a counted test (Node lists it in both
+// `tests` and `skipped`), and a test that is skipped on one platform (the POSIX sh-shim tests on
+// Windows) would otherwise make the gate disagree between platforms. On Linux skipped is 0, so the
+// number is the plain pass count there.
+//
+// Exit codes: 0 = TEST_COUNT matches the live passed plus skipped count and the suite is green.
 //             1 = mismatch, any failing test, unparseable TAP, or missing TEST_COUNT.
 //
 // Pure functions (parseTapSummary / parseTestCount / evaluate) are importable
@@ -46,7 +51,8 @@ const CHILD_ENV_FLAG = "IP_CHECK_TEST_COUNT_CHILD";
  * Parse `node --test` summary lines (TAP `# pass N` or spec `ℹ pass N`) out of captured output.
  * Last occurrence of each key wins, so interleaved/nested summaries are tolerated.
  * @param {string} tapText - Captured stdout (+stderr) of a `node --test` run.
- * @returns {{ok: boolean, pass: number|null, fail: number|null, tests: number|null, error?: string}}
+ * `skipped` reads 0 when the summary has no skipped line.
+ * @returns {{ok: boolean, pass: number|null, fail: number|null, tests: number|null, skipped: number|null, error?: string}}
  */
 export function parseTapSummary(tapText) {
   const text = String(tapText ?? "");
@@ -60,17 +66,19 @@ export function parseTapSummary(tapText) {
   const pass = lastCount("pass");
   const fail = lastCount("fail");
   const tests = lastCount("tests");
+  const skipped = lastCount("skipped") ?? 0;
   if (pass === null || fail === null) {
     return {
       ok: false,
       pass: null,
       fail: null,
       tests: null,
+      skipped: null,
       error:
         "could not parse a TAP summary from the test run — no `# pass N` / `# fail N` lines found",
     };
   }
-  return { ok: true, pass, fail, tests };
+  return { ok: true, pass, fail, tests, skipped };
 }
 
 /**
@@ -121,7 +129,7 @@ export function failureExcerpt(tapText) {
 }
 
 /**
- * Pure comparison of a captured test run against the declared TEST_COUNT.
+ * Pure comparison of a captured test run against the declared TEST_COUNT (compared to pass + skipped).
  * No I/O — the CLI supplies the captured TAP text and the raw TEST_COUNT contents.
  * @param {{tapText?: string, testCountRaw?: string|null, childStatus?: number|null}} input
  * @returns {{exitCode: number, stdout: string[], stderr: string[], summary: object}}
@@ -157,22 +165,24 @@ export function evaluate({ tapText = "", testCountRaw = null, childStatus = 0 } 
     failed = true;
   }
 
+  const live = summary.pass + summary.skipped;
+  const liveText = `${summary.pass} passing + ${summary.skipped} skipped = ${live}`;
   const expected = parseTestCount(testCountRaw);
   if (!expected.ok) {
     stderr.push(
-      `check-test-count: FAIL — ${expected.error}. The suite reports ${summary.pass} passing — write that number to TEST_COUNT.`,
+      `check-test-count: FAIL — ${expected.error}. The suite reports ${liveText} — write ${live} to TEST_COUNT.`,
     );
     return { exitCode: 1, stdout, stderr, summary };
   }
 
-  if (expected.value !== summary.pass) {
+  if (expected.value !== live) {
     stderr.push(
-      `check-test-count: FAIL — TEST_COUNT says ${expected.value} but the suite reports ${summary.pass} passing — update TEST_COUNT (and the README test badge) to ${summary.pass}.`,
+      `check-test-count: FAIL — TEST_COUNT says ${expected.value} but the suite reports ${liveText} — update TEST_COUNT (and the README test badge) to ${live}.`,
     );
     failed = true;
   } else if (!failed) {
     stdout.push(
-      `check-test-count: PASS (TEST_COUNT ${expected.value} == ${summary.pass} passing, ${summary.fail} failing)`,
+      `check-test-count: PASS (TEST_COUNT ${expected.value} == ${liveText}, ${summary.fail} failing)`,
     );
   }
 

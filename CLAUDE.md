@@ -14,7 +14,7 @@ Use cases: multi-file tasks, migrations, refactoring, failed tasks, debugging, a
 iterative-planner/
 ├── README.md, LICENSE (Apache 2.0), CHANGELOG.md, CLAUDE.md
 ├── VERSION                  # single source of truth for the version
-├── TEST_COUNT               # live `node --test` pass count, checked by make test
+├── TEST_COUNT               # live `node --test` passed plus skipped count, checked by make test
 ├── Makefile, build.ps1      # Unix / Windows build scripts (both read VERSION)
 ├── .github/workflows/ci.yml # `make validate` then `make test`, Node 20/22/24 (never run locally)
 └── src/
@@ -36,7 +36,7 @@ iterative-planner/
     │   ├── scar-scan.mjs        # hygiene report for ip-boyscout (a report, not a gate)
     │   ├── dashboard.mjs        # read-only HTML view of plans/ (not a gate)
     │   ├── session-title.mjs    # optional session-title hook helper (not a gate)
-    │   ├── check-test-count.mjs # TEST_COUNT vs live pass count (make test only)
+    │   ├── check-test-count.mjs # TEST_COUNT vs live passed plus skipped count (make test only)
     │   ├── check-doc-parity.mjs, check-readme-parity.mjs, check-changelog-parity.mjs,
     │   │   check-agent-wiring.mjs, check-template-parity.mjs, check-register.mjs
     │   │                        # structural gates run by make validate
@@ -145,7 +145,7 @@ Run `make validate` and `make test` (or the `build.ps1` equivalents) before fini
 - [ ] The scar scanner reports and never gates. Its only non-zero exits are `[scan-unavailable]` (upstream validator absent, crashed, timed out, or printed no proof of a run) and `[scan-floor]` (fewer categories reported than `EXPECTED_MIN_CATEGORIES`, pinned equal to `CATEGORIES.length`, 5). On those paths stdout stays empty even under `--json`, so a consumer cannot mistake it for a clean repo. There is deliberately no floor on finding counts (the right end state is zero). Disclosed holes: a category whose own pattern rotted silently matches nothing (only per-category fixtures cover it), and `console.log` / `print()` are listed as Forbidden Leftovers but not flagged, since every gate here is a CLI that prints with `console.log`.
 - [ ] The scar scanner attributes an anchor by identity, never by which files a plan touched: for orphaned anchors an item is this plan's only when its plan-id resolves AND equals the active plan-id (membership alone once blamed a plan for three pre-existing anchors). Two narrowings are written in the scanner header: an anchor with no resolvable plan-id always reads inherited, and the unreferenced-checkpoint rule skips the active plan's in-flight checkpoints.
 - [ ] Enumeration floors are each pinned equal to their live count by a `pin:` test, so a new agent, reference doc or ownership row that lands without moving its floor turns the suite red: `EXPECTED_MIN_PROSE_FILES` (check-agent-wiring), `EXPECTED_MIN_FILES` (check-register), `EXPECTED_MIN_KEYS` (check-doc-parity), `EXPECTED_SLUGS = 12` (check-template-parity).
-- [ ] `TEST_COUNT` matches the live pass count (`check-test-count.mjs`, run via `make test`, deliberately not in `make validate`, which stays fast). The checker accepts both TAP (`# pass N`) and Node 24 spec (`ℹ pass N`) summaries and passes no `--test-reporter` flag, to keep the Node 18+ floor.
+- [ ] `TEST_COUNT` matches the live passed plus skipped count (`check-test-count.mjs`, run via `make test`, deliberately not in `make validate`, which stays fast). The checker accepts both TAP (`# pass N`) and Node 24 spec (`ℹ pass N`) summaries and passes no `--test-reporter` flag, to keep the Node 18+ floor.
 - [ ] Any change adding a full-corpus walk over `plans/` (reading every plan dir) carries a one-line cost note in its CHANGELOG entry: Big-O in plan-dir count, which validator or gate path triggers it, how often.
 - [ ] Every CLI script except two uses `isMain` from `shared.mjs`; none but `session-title.mjs` compares `process.argv[1]` itself (source-grep test). `session-title.mjs` keeps its own guard to stay a standalone hook helper; `blast-radius.mjs` has no guard and runs on import (the executor only invokes it as a CLI).
 
