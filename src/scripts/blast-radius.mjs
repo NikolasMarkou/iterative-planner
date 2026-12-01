@@ -219,16 +219,19 @@ function reverseDeps() {
   // non-identifier characters, but a hyphen or a dot never bounds it: an unquoted `import` name has
   // no quote before it, so a quoted path only matches through the segment rule, and `use` rejects `-` and `.`.
   // So "a" is not found inside "data" or "./data.js", and "foo" not in "./my-foo" or "foo.module.css".
+  // A bundler query or hash after the path ("./foo?raw", "./foo.js?worker") still counts for from,
+  // require and a quoted import, but only after the name: "./my-foo?x" and "./foo-bar?x" do not.
   const seg = "([^'\"]*[/\\\\])?";
   const ext2 = "(\\.[A-Za-z0-9]+)?";
+  const suffix = "([?#][^'\"]*)?"; // bundler query or hash after a module path: "./foo?raw", "./foo.js?worker", "./foo#frag"
   const nid = "[^A-Za-z0-9_]";
   const nidAfter = "[^A-Za-z0-9_.-]";
   const nidPre = "[^A-Za-z0-9_'\"]";
   const impA = `import ([^;'\"]*${nidPre})?${escaped}(${nid}|$)`;
-  const impB = `import [^;'\"]*['\"]${seg}${escaped}${ext2}['\"]`;
+  const impB = `import [^;'\"]*['\"]${seg}${escaped}${ext2}${suffix}['\"]`;
   const useA = `use ([a-zA-Z0-9_:]*[^A-Za-z0-9_-])?${escaped}(${nidAfter}|$)`;
   const inc = `include [\"<]([^\">]*[/\\\\])?${escaped}${ext2}[\">]`;
-  const pat = `(from ['\"]${seg}${escaped}${ext2}['\"]|require\\(['\"]${seg}${escaped}${ext2}['\"]\\)|${impA}|${impB}|${useA}|${inc})`;
+  const pat = `(from ['\"]${seg}${escaped}${ext2}${suffix}['\"]|require\\(['\"]${seg}${escaped}${ext2}${suffix}['\"]\\)|${impA}|${impB}|${useA}|${inc})`;
   // Use git grep when in repo (faster, respects .gitignore); fall back to grep -r
   // ONLY on a real git failure.
   //

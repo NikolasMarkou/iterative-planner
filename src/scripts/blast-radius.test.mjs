@@ -463,6 +463,34 @@ describe("blast-radius.mjs — #9: deps + tests signal contributions", () => {
     } finally { removeTempDir(cwd); }
   });
 
+  it("deps signal: a bundler query or hash after the path still counts (foo.js importers with ./foo?raw, ./foo.js?worker, ./foo.svg?url, ./foo#frag)", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "foo.js"), "export const f = 1;\n");
+      writeFileSync(join(cwd, "u1.js"), 'import raw from "./foo?raw";\n');
+      writeFileSync(join(cwd, "u2.js"), 'import W from "./foo.js?worker";\n');
+      writeFileSync(join(cwd, "u3.js"), 'import url from "./foo.svg?url";\n');
+      writeFileSync(join(cwd, "u4.js"), 'import x from "./foo#frag";\n');
+      commitAll(cwd);
+      const o = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
+      assert.equal(o.signals.deps.count, 4, JSON.stringify(o.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
+  it("deps signal: a query or hash cannot make another path an importer (foo.js vs ./my-foo?raw, ./foo-bar?x, ./foo.module.css?inline)", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "foo.js"), "export const f = 1;\n");
+      writeFileSync(join(cwd, "u1.js"), 'import a from "./my-foo?raw";\n');
+      writeFileSync(join(cwd, "u2.js"), 'import b from "./foo-bar?x";\n');
+      writeFileSync(join(cwd, "u3.js"), 'import c from "./foo.module.css?inline";\n');
+      writeFileSync(join(cwd, "u4.js"), 'const d = require("./my-foo.js?x");\n');
+      commitAll(cwd);
+      const o = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
+      assert.equal(o.signals.deps.count, 0, JSON.stringify(o.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
   it("deps signal: unquoted idioms and quoted side-effect imports still count (Python import foo, Java import com.x.foo, Rust use crate::foo, import \"./foo.js\")", () => {
     const cwd = makeTempDir();
     try {
