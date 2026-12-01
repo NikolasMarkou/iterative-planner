@@ -411,6 +411,10 @@ describe("check-test-count — CLI recursion guard", () => {
 // The win32 skip stays off every describe/suite, repo-wide (the one guard).
 // A skipped describe hides its child tests from every counter, so the Windows
 // passed-plus-skipped count would stop matching TEST_COUNT, and Linux CI cannot see it.
+// What it matches: a describe( or suite( opener (up to its callback arrow, at most 3 lines)
+// that names POSIX_ONLY or POSIX, or contains process.platform. What it does NOT see: a skip
+// held in a constant with another name, an os.platform() check, an opener longer than 3 lines,
+// or a skipped parent test() whose subtests are hidden the same way.
 // The tokens are built by concatenation so this file's own source cannot match them.
 // ---------------------------------------------------------------------------
 

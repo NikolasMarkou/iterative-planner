@@ -591,7 +591,7 @@ function Invoke-SyncSkill {
 
     # Verify every synced tree. The Makefile checked only agents+modules and build.ps1 checked
     # nothing at all, so a stale script or reference could survive a clean-looking sync.
-    # Channel divergence: this compares only the names of *.mjs, *.json and *.md files per tree, while
+    # Channel divergence: this compares the names and the SHA256 contents of *.mjs, *.json and *.md files only, while
     # `make sync-skill` runs diff -rq over whole trees; a stray file of another extension or a
     # subdirectory in the install is not flagged here. Kept as is: no PowerShell is available to test a change.
     $pairs = @(

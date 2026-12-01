@@ -1,6 +1,6 @@
 {
   "CLAUDE.md": {
-    "ceiling": 7.9,
+    "ceiling": 7.89,
     "markers": 30
   },
   "README.md": {
@@ -20,7 +20,7 @@
     "markers": 3
   },
   "src/agents/ip-executor.md": {
-    "ceiling": 7.47,
+    "ceiling": 7.39,
     "markers": 16
   },
   "src/agents/ip-explorer.md": {
@@ -52,7 +52,7 @@
     "markers": 4
   },
   "src/references/code-hygiene.md": {
-    "ceiling": 1.79,
+    "ceiling": 1.71,
     "markers": 3
   },
   "src/references/complexity-control.md": {
@@ -68,7 +68,7 @@
     "markers": 11
   },
   "src/references/file-formats.md": {
-    "ceiling": 6.65,
+    "ceiling": 6.63,
     "markers": 82
   },
   "src/references/planning-rigor.md": {
