@@ -1191,6 +1191,11 @@ import { CHAR_LITERAL_ONLY_EXTS } from "./shared.mjs";
 {
   const texts = (c, ext) => blockCommentSpans(c, ext).map((s) => c.slice(s.start, s.end));
 
+  test("blockCommentSpans ext: an escaped single-quote char literal ('\\'') is consumed whole", () => {
+    assert.deepEqual(texts("let a = '\\''; /* a */ let b = '\\''; /* b */", ".rs"), ["/* a */", "/* b */"]);
+    assert.deepEqual(texts("let a = '\\n'; /* a */", ".rs"), ["/* a */"]);
+  });
+
   test("blockCommentSpans ext: Rust lifetimes no longer hide a real block comment on the same line", () => {
     const src = "let x: &'a T = y; /* c */ let z: &'b U;";
     assert.deepEqual(texts(src, ".rs"), ["/* c */"]);

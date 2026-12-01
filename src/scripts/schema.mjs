@@ -191,6 +191,10 @@ function walk(el, at, spec, issues, mk) {
   const attrs = el.attrs ?? {};
   const declared = def.attrs ?? {};
   for (const [name, value] of Object.entries(attrs)) {
+    // An absent value (a short changelog line leaves trailing fields undefined) is MISSING, not the
+    // string "undefined"/"null", which would satisfy a free-text field. The required check below
+    // reports it.
+    if (value == null) continue;
     const field = declared[name];
     if (!field) {
       issues.push(mk(`${at}: unknown attribute "${name}"`));
@@ -200,7 +204,7 @@ function walk(el, at, spec, issues, mk) {
     if (why) issues.push(mk(`${at}: attribute "${name}" ${why} (got "${value}")`));
   }
   for (const [name, field] of Object.entries(declared)) {
-    if (field.required && !Object.hasOwn(attrs, name)) issues.push(mk(`${at}: missing required attribute "${name}"`));
+    if (field.required && (!Object.hasOwn(attrs, name) || attrs[name] == null)) issues.push(mk(`${at}: missing required attribute "${name}"`));
   }
 
   // Children: cardinality + text policy. Comments are always ignored.

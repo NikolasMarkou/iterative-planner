@@ -299,9 +299,12 @@ if (isEntryPoint) {
   const repoRoot =
     process.env.IP_CHECK_AGENT_WIRING_ROOT ??
     join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const mds = (rel) =>
-    readdirSync(join(repoRoot, rel)).filter((f) => f.endsWith(".md")).sort()
-      .map((f) => `${rel}/${f}`);
+  // A missing source dir reads as zero files so the [scan-floor] gate reports it, not an ENOENT stack.
+  const mds = (rel) => {
+    let names = [];
+    try { names = readdirSync(join(repoRoot, rel)); } catch { /* floor below reports the shortfall */ }
+    return names.filter((f) => f.endsWith(".md")).sort().map((f) => `${rel}/${f}`);
+  };
   const sources = [
     ["src/agents", mds("src/agents")],
     ["src/scripts/modules", mds("src/scripts/modules")],

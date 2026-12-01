@@ -4,6 +4,27 @@ All notable changes to the Iterative Planner project will be documented in this 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.72.1] - 2026-12-01
+
+**A bug-fix release for audit findings in the schema, parser, scorer and gate scripts, plus small doc and build corrections.** No protocol change; one doc rule is clarified (a `Left alone:` line that begins with `none` is not relayed).
+
+### Fixed
+
+- **`schema.mjs`:** a changelog entry with a missing trailing field (for example no `reason`) was read as the string `"undefined"` and passed a free-text field. An absent or null attribute is now reported as missing. The real validator already checked the field count first, so this closes a gap at the schema level.
+- **`shared.mjs`:** the char-literal matcher for Rust, C, C++ and Scala did not accept an escaped single quote (`'\''`). It does now. In practice the old behavior could not hide a comment, so this is a correctness fix more than a visible one.
+- **`blast-radius.mjs`:** in a repo with no commits, a staged file scored zero churn and zero public-API touch; the scorer now falls back to `git diff --cached`. The `grep` fallback now runs from the repo root (matching `git grep`), no longer limits importers to the target's own extension, and skips binary files. Test detection also recognizes `test_*.py`, `*_test.py` and `*_test.go`, and the short-name test match has a leading word boundary.
+- **`check-readme-parity.mjs`:** `TEST_COUNT` must be digits only, as in `check-test-count.mjs`; `1191abc` no longer reads as 1191.
+- **`check-test-count.mjs`:** a spawn error other than a timeout now fails with the error shown instead of a bare `exit status: null`.
+- **`check-agent-wiring.mjs`:** a missing source directory now fails the `[scan-floor]` gate instead of throwing `ENOENT`.
+- **Docs:** `ip-orchestrator.md` and `state-reflect.md` relay the hygiene report's `Left alone:` line only when it does not begin with `none`, so `none, not a software plan` is not relayed. `ip-archivist.md` says the manifest reader ignores non-entry lines and to flatten a multi-line rationale and replace `|`.
+- **Build:** both channels fall back to `unknown` when `git rev-parse` fails (a source tarball without `.git`), and `sync-skill` now verifies `README.md`, `LICENSE` and `CHANGELOG.md` in the install. `build.ps1` was edited by reading only; no PowerShell was run.
+
+### Notes
+
+- Three tests added (schema, shared, readme parity); `TEST_COUNT` 1191 to 1194 and the README tests badge moved with it. The register baseline was regenerated.
+- Reviewed and deliberately not changed: short-basename false positives in the reverse-dependency pattern (advisory heuristic), the existence-only `[hygiene-gate]`, the two Markdown fence parsers, and CRLF handling in `FM_AWK` (the repo is LF-only).
+- No new full-corpus walk over `plans/`, so no cost note.
+
 ## [2.72.0] - 2026-11-10
 
 **The pre-close hygiene sweep now also reads everything a software plan wrote as one whole, to catch duplication and needless code that no single step could see.** Advisory prose only; no script, validator, bootstrap template or test changed. The files that changed are `references/complexity-control.md`, `agents/ip-boyscout.md`, `agents/ip-orchestrator.md`, `scripts/modules/state-reflect.md`, `SKILL.md`, `README.md`, `VERSION`, this file and the register baseline.

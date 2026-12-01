@@ -99,10 +99,9 @@ if (isEntryPoint) {
     process.env.IP_CHECK_README_PARITY_ROOT ??
     join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const version = readFileSync(join(repoRoot, "VERSION"), "utf8").trim();
-  const testCount = parseInt(
-    readFileSync(join(repoRoot, "TEST_COUNT"), "utf8").trim(),
-    10,
-  );
+  // Same strictness as check-test-count.mjs: digits only, so "1191abc" is not 1191.
+  const testCountRaw = readFileSync(join(repoRoot, "TEST_COUNT"), "utf8").trim();
+  const testCount = /^\d+$/.test(testCountRaw) ? parseInt(testCountRaw, 10) : NaN;
   // An empty or malformed VERSION / TEST_COUNT must fail loudly, never pass as "nothing == nothing".
   if (!VERSION_RE.test(version) || !Number.isInteger(testCount)) {
     console.error(

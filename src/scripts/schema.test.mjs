@@ -515,6 +515,15 @@ test("entryFromFields maps the 8 pipe-delimited fields onto the 8 attributes, in
   assert.deepEqual(validateElement(e, CHANGELOG_SPEC, "changelog.md:1"), []);
 });
 
+test("a short changelog line (missing reason) is reported, never read as the string \"undefined\"", () => {
+  const seven = ["2026-07-14T05:49:13Z", "iter-1/step-6", "3bdcd6c", "src/a.mjs", "EDIT(+1,-0)", "radius:LOW(0)", "D-005"];
+  const issues = validateElement(entryFromFields(seven, false), CHANGELOG_SPEC, "changelog.md:1");
+  assert.equal(issues.length, 1);
+  assert.match(issues[0].message, /missing required attribute "reason"/);
+  assert.equal(entryFromFields(seven), null);
+  assert.ok(validateElement(entry({ reason: null }), CHANGELOG_SPEC).length > 0);
+});
+
 test("entryFromFields validates by default (null on a bad field) and defers on validate:false", () => {
   const bad = [
     "2026-02-30T00:00:00Z", "iter-1/step-6", "3bdcd6c", "src/a.mjs",

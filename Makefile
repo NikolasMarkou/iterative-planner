@@ -55,7 +55,7 @@ build:
 	cp $(SKILL_FILE) $(BUILD_DIR)/$(SKILL_NAME)/
 	$(SED_I) "s/__SKILL_VERSION__/$(VERSION)/g" $(BUILD_DIR)/$(SKILL_NAME)/SKILL.md
 	$(SED_I) "s/__SKILL_DATE__/$$(date -u +%Y-%m-%d)/g" $(BUILD_DIR)/$(SKILL_NAME)/SKILL.md
-	$(SED_I) "s/__SKILL_COMMIT__/$$(git rev-parse --short HEAD)/g" $(BUILD_DIR)/$(SKILL_NAME)/SKILL.md
+	$(SED_I) "s/__SKILL_COMMIT__/$$(git rev-parse --short HEAD 2>/dev/null || echo unknown)/g" $(BUILD_DIR)/$(SKILL_NAME)/SKILL.md
 	@# Copy reference files
 	cp $(REFERENCE_FILES) $(BUILD_DIR)/$(SKILL_NAME)/references/
 	@# Copy scripts
@@ -159,7 +159,7 @@ build-combined:
 	@$(SED_I) 's|Full text: `node <skill-path>/scripts/emit-template\.mjs --name presentation-contracts`\.|Full text: the Presentation Contracts section of the file-formats reference, inlined above.|g' $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	$(SED_I) "s/__SKILL_VERSION__/$(VERSION)/g" $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	$(SED_I) "s/__SKILL_DATE__/$$(date -u +%Y-%m-%d)/g" $(BUILD_DIR)/$(SKILL_NAME)-combined.md
-	$(SED_I) "s/__SKILL_COMMIT__/$$(git rev-parse --short HEAD)/g" $(BUILD_DIR)/$(SKILL_NAME)-combined.md
+	$(SED_I) "s/__SKILL_COMMIT__/$$(git rev-parse --short HEAD 2>/dev/null || echo unknown)/g" $(BUILD_DIR)/$(SKILL_NAME)-combined.md
 	@echo "Combined skill created: $(BUILD_DIR)/$(SKILL_NAME)-combined.md"
 
 # Package as zip for distribution
@@ -417,8 +417,11 @@ sync-skill:
 	  && diff -rq --exclude='.claude' src/scripts/modules "$(SKILL_INSTALL_DIR)/scripts/modules" \
 	  && diff -q src/SKILL.md "$(SKILL_INSTALL_DIR)/SKILL.md" \
 	  && diff -q VERSION "$(SKILL_INSTALL_DIR)/VERSION" \
+	  && diff -q README.md "$(SKILL_INSTALL_DIR)/README.md" \
+	  && diff -q LICENSE "$(SKILL_INSTALL_DIR)/LICENSE" \
+	  && diff -q CHANGELOG.md "$(SKILL_INSTALL_DIR)/CHANGELOG.md" \
 	  && diff -q src/commands/ip-dashboard.md "$(COMMANDS_INSTALL_DIR)/ip-dashboard.md" \
-	  && echo "Sync verified (scripts, references, agents, modules, SKILL.md, VERSION, commands)." \
+	  && echo "Sync verified (scripts, references, agents, modules, SKILL.md, VERSION, README/LICENSE/CHANGELOG, commands)." \
 	  || (echo "ERROR: sync diff mismatch" && exit 1)
 # Help
 .PHONY: help

@@ -223,6 +223,10 @@ if (isEntryPoint) {
     console.error(`check-test-count: FAIL — the suite did not finish within ${SUITE_TIMEOUT_MS / 60000} minutes and was killed (a test is hung).`);
     process.exit(1);
   }
+  if (run.error) {
+    console.error(`check-test-count: FAIL — could not run the suite: ${run.error.code ?? ""} ${run.error.message}`.replace("  ", " "));
+    process.exit(1);
+  }
 
   const tapText = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
 

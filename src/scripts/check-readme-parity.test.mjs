@@ -359,6 +359,17 @@ describe("check-readme-parity", () => {
     assert.strictEqual(checkTestCount("nothing", NaN).ok, false);
   });
 
+  it("CLI: a TEST_COUNT with trailing junk (\"5abc\") fails instead of parsing as 5", () => {
+    const root = makeFixtureRoot({ version: "1.0.0", testCount: "5abc", badgeVersion: "1.0.0", badgeCount: 5 });
+    try {
+      const r = runCliAgainst(root);
+      assert.strictEqual(r.status, 1);
+      assert.match(r.stderr, /TEST_COUNT/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("CLI: an empty VERSION file fails instead of printing PASS", () => {
     const root = makeFixtureRoot({ version: "", testCount: 5, badgeVersion: "1.0.0", badgeCount: 5 });
     try {

@@ -188,6 +188,7 @@ function locChurn() {
   // Try staged + unstaged together against HEAD; fall back to working-tree only.
   const numstat =
     tryExecArgs("git", ["diff", "HEAD", "--numstat", "--", repoRel]) ??
+    tryExecArgs("git", ["diff", "--cached", "--numstat", "--", repoRel]) ?? // unborn HEAD: staged file
     tryExecArgs("git", ["diff", "--numstat", "--", repoRel]);
   if (numstat == null) return { score: 0, added: 0, removed: 0 };
   const line = numstat.split("\n").find((l) => l.trim().length > 0);
@@ -239,7 +240,7 @@ function reverseDeps() {
     const fb = execArgs("grep", ["-E", "-r", "-l",
                                  "--exclude-dir=.git", "--exclude-dir=node_modules",
                                  "--exclude-dir=dist", "--exclude-dir=plans",
-                                 `--include=*.${ext.slice(1) || "*"}`, pat, "."]);
+                                 "-I", pat, "."], { cwd: root });
     if (fb.noMatch) return { score: 0, count: 0 };
     // Both searches failed outright (not "no match"): the dependent count is unknown, not zero.
     if (!fb.ok) { depsUnavailable = true; return { score: 0, count: 0 }; }
@@ -247,7 +248,7 @@ function reverseDeps() {
   }
   // Self-exclusion in the frame each path family prints: git grep (with :(top)) prints
   // ROOT-relative paths; the grep fallback prints cwd-relative paths with a `./` prefix.
-  const selfPath = fromFallback ? repoRel.replace(/\\/g, "/") : rootRel;
+  const selfPath = rootRel; // both paths now print root-relative (the fallback runs with cwd: root)
   const lines = out.split("\n")
     .map((l) => l.trim().replace(/\\/g, "/").replace(/^\.\//, ""))
     .filter((l) => l.length > 0 && l !== selfPath);
@@ -301,6 +302,7 @@ function publicApiTouch() {
   } else {
     const diff =
       tryExecArgs("git", ["diff", "HEAD", "--", repoRel]) ??
+      tryExecArgs("git", ["diff", "--cached", "--", repoRel]) ?? // unborn HEAD: staged file
       tryExecArgs("git", ["diff", "--", repoRel]);
     if (!diff) return { score: 0, hits: 0 };
     adds = diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
@@ -328,6 +330,7 @@ function testDelta() {
   // case above — a fresh test written alongside a fresh module must still count.
   const changed =
     tryExecArgs("git", ["diff", "HEAD", "--name-only"]) ??
+    tryExecArgs("git", ["diff", "--cached", "--name-only"]) ?? // unborn HEAD: staged files
     tryExecArgs("git", ["diff", "--name-only"]);
   const candidates = new Set([
     ...(changed ? changed.split("\n") : []),
@@ -339,7 +342,7 @@ function testDelta() {
   // would grant the -1 credit for free: require the basename with its extension, and for longer
   // names a non-identifier boundary on both sides.
   const nameRe = base.length < 3
-    ? new RegExp(escaped + ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    ? new RegExp(`(^|[^A-Za-z0-9_])${escaped}${ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
     : new RegExp(`(^|[^A-Za-z0-9_])${escaped}([^A-Za-z0-9_]|$)`);
   // Root frame: `f` values come from `git diff
   // --name-only` / untrackedPaths(), both ROOT-relative from any cwd — so the
@@ -349,7 +352,8 @@ function testDelta() {
   for (const f of candidates) {
     if (!f) continue;
     if (f === rootRel) continue;
-    if (!/(^|\/)(tests?|specs?|__tests__)\//i.test(f) && !/\.(test|spec)\./.test(f)) continue;
+    if (!/(^|\/)(tests?|specs?|__tests__)\//i.test(f) && !/\.(test|spec)\./.test(f) &&
+        !/(^|\/)test_[^/]*\.py$|_test\.(py|go)$/.test(f)) continue;
     const content = (() => {
       try { return readFileSync(join(root, f), "utf-8"); } catch { return ""; }
     })();

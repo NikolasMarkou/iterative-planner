@@ -510,7 +510,7 @@ function skipStringLiteral(content, i, charOnly = false) {
   // `'x'` / `'\x..'`. Otherwise it is a lifetime (`&'a T`), a digit separator (`1'000`) or a
   // symbol, and runs to the next quote on the line, hiding a real `/* */` there.
   if (charOnly && quote === "'") {
-    const m = /^'(?:\\[^\n']{1,10}|[^\\\n'])'/u.exec(content.slice(i, i + 14));
+    const m = /^'(?:\\[^\n]|\\[^\n']{2,10}|[^\\\n'])'/u.exec(content.slice(i, i + 14));
     return m ? i + m[0].length : -1;
   }
   let j = i + 1;

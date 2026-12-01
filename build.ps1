@@ -60,7 +60,7 @@ function Invoke-Build {
     $skillMdContent = Get-Content $skillMdPath -Raw -Encoding utf8
     $skillMdContent = $skillMdContent -replace '__SKILL_VERSION__', $Version
     $skillMdContent = $skillMdContent -replace '__SKILL_DATE__', ([DateTime]::UtcNow.ToString('yyyy-MM-dd'))
-    $skillMdContent = $skillMdContent -replace '__SKILL_COMMIT__', (git rev-parse --short HEAD)
+    $skillMdContent = $skillMdContent -replace '__SKILL_COMMIT__', $(try { $c = git rev-parse --short HEAD 2>$null; if ($LASTEXITCODE -eq 0 -and $c) { $c } else { 'unknown' } } catch { 'unknown' })
     Set-Content -Path $skillMdPath -Value $skillMdContent -Encoding utf8
 
     # Copy reference files
@@ -189,7 +189,7 @@ function Invoke-BuildCombined {
 
     $content = $content -replace '__SKILL_VERSION__', $Version
     $content = $content -replace '__SKILL_DATE__', ([DateTime]::UtcNow.ToString('yyyy-MM-dd'))
-    $content = $content -replace '__SKILL_COMMIT__', (git rev-parse --short HEAD)
+    $content = $content -replace '__SKILL_COMMIT__', $(try { $c = git rev-parse --short HEAD 2>$null; if ($LASTEXITCODE -eq 0 -and $c) { $c } else { 'unknown' } } catch { 'unknown' })
 
     Set-Content -Path $outputFile -Value $content -Encoding utf8
 
@@ -641,6 +641,17 @@ function Invoke-SyncSkill {
         Write-Host "ERROR: content differs: VERSION" -ForegroundColor Red
         $mismatch = $true
     }
+    # README, LICENSE and CHANGELOG are copied too, so they are verified too (1:1 with the Makefile).
+    foreach ($docName in @("README.md", "LICENSE", "CHANGELOG.md")) {
+        $docDst = Join-Path $skillInstallDir $docName
+        if (-not (Test-Path $docDst)) {
+            Write-Host "ERROR: missing from install: $docName" -ForegroundColor Red
+            $mismatch = $true
+        } elseif ((Get-FileHash $docName -Algorithm SHA256).Hash -ne (Get-FileHash $docDst -Algorithm SHA256).Hash) {
+            Write-Host "ERROR: content differs: $docName" -ForegroundColor Red
+            $mismatch = $true
+        }
+    }
     # The slash command is installed outside the skill folder, so it is verified on its own.
     $cmdDst = Join-Path $commandsInstallDir "ip-dashboard.md"
     if (-not (Test-Path $cmdDst)) {
@@ -672,7 +683,7 @@ function Invoke-SyncSkill {
     }
     if ($mismatch) { exit 1 }
 
-    Write-Host "Sync verified (scripts, references, agents, modules, SKILL.md, VERSION, commands)." -ForegroundColor Green
+    Write-Host "Sync verified (scripts, references, agents, modules, SKILL.md, VERSION, README/LICENSE/CHANGELOG, commands)." -ForegroundColor Green
 }
 
 # Execute command
