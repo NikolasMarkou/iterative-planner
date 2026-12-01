@@ -4,6 +4,47 @@ All notable changes to the Iterative Planner project will be documented in this 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.72.2] - 2026-12-01
+
+**A second bug-fix release from the same external audit: every claim was checked against the repo first, the real defects were fixed one commit each, and the rest are listed below with the reason they were left.** Two behavior changes in the checking scripts, both small: the blast-radius reverse-dependency search is stricter and more complete, and `TEST_COUNT` now counts passed plus skipped tests. One protocol clarification in prose: an `[IRREVERSIBLE]` step can now report that it is waiting for the user's confirmation.
+
+### Fixed
+
+- **Windows test count (audit 1.1).** `check-test-count.mjs` compared `TEST_COUNT` to the pass count only, and on Windows nine blast-radius tests are skipped, so the count never matched there. It now compares passed plus skipped, and names both numbers in its output. The skip in `blast-radius.test.mjs` moved from the two enclosing `describe` blocks onto each `it`, because a skipped `describe` hides its tests from every counter. Two tests added.
+- **Protocol hand-off for `[IRREVERSIBLE]` steps (audit 1.2).** The executor had to stop for user confirmation but had no status to say so. `ip-executor.md` gains the `AWAITING_CONFIRMATION` status (report the dry run, the rollback plan and the checkpoint id; no side effect, no commit), and `ip-orchestrator.md` handles it: ask the user, record no fix attempt, re-spawn on confirmation, revert and go to REFLECT on refusal.
+- **Blast radius (audit 1.3).** A timeout during the git check was reported as `no-git`; it now reports `radius:UNKNOWN(timeout)`. An upper-case extension (`UP.JS`) skipped the public-API signal; the extension is now lower-cased first. The reverse-dependency pattern now accepts an explicit extension in `from` and `require` (`require("./lib/foo.js")` counts as an importer) and requires a non-identifier character on both sides of the name in `import` and `use`, so `a.js` is no longer "imported" by `./bar` and `config.js` is not imported by `./configuration`. Comments and `references/blast-radius.md` now state the real iteration-history rule, list the `timeout` and `grep-failed` results, and carry four new Limitations lines. Four tests added.
+- **Fence handling in `shared.mjs` (audit 1.4).** `tagLines` had its own simpler fence rule, so a four-backtick block holding a three-backtick snippet, or a `~~~` block holding a backtick line, was treated as unfenced in the middle. It now uses the same grammar as `maskLiteralRegions` (same character, closer at least as long as the opener). Three tests added.
+- **`check-agent-wiring.mjs` (audit 1.5).** A missing `src/SKILL.md` threw an `ENOENT` stack; it now fails as `[scan-floor]`. One test added.
+- **`check-register.mjs` (audit 1.6).** `--regenerate` refuses to write a baseline when a measured doc is under the minimum word count (`[register-floor]`), and any unknown flag, including `--raise=X` with an equals sign, now exits 1 with the list of valid flags instead of being ignored. Three tests added.
+- **Build (audit 2.3, 2.4).** The Makefile carried a decision-anchor line that no scanner reads; removed. The `sync-skill` top-level allowlist now also flags `..`-prefixed names and broken symlinks. Both channels' single-file build no longer says "Python /" in the pointer to the software-engineering caveat section (four places, kept in lockstep).
+- **Protocol docs (audit 2.1, 2.6).** The no-override rule in CLAUDE.md and SKILL.md named only the iteration and round caps; a leash hit is not such a cap, since the user may continue, pivot or roll back. CLAUDE.md lists the real dashboard flags and says the plan-writer seeds `verification.md` at PLAN with the orchestrator the only writer after that. `decision-anchoring.md` uses `D-\d{3,}(?!\d)` for decision ids, matching the live pattern.
+- **Reference wording (audit 2.2, 2.5, 2.7).** Lockfile restore text now uses `cp -R <snapshot>/. .` (the old form flattened nested lockfiles), says it does nothing for tracked lockfiles, and says gitignored lockfiles are never snapshotted; `mix.exs` maps to `mix.lock` and the unmapped `build.gradle` line is gone. The momentum example in `convergence-metrics.md` now shows the right arithmetic and the Stalling and Mixed ranges no longer overlap. `complexity-control.md` says step numbers compare part by part. The archivist's `ANCHORS.md` append is idempotent per entry and also takes anchors recorded with no reference; it reports whether the close printed its WARNING, and the orchestrator reads that report.
+
+### Verified, not changed
+
+Each of these was checked and left alone on purpose.
+
+- **1.3, path outside the repo scored as untracked:** the executor contract is a repo-relative path. One Limitations line.
+- **1.3, `plans/.current_plan` read without plan-id check:** a local file written only by bootstrap, and the score is informational. Only the docs were reworded.
+- **1.3, Python dotted and multi-line imports, glob characters in the self-exclude path:** heuristic by design. One Limitations line.
+- **1.3, public-API pattern misses Python `async def` and `class`, CommonJS exports, Go types:** the doc calls these signals intentionally cheap. One Limitations line. Only the extension-case bug was fixed.
+- **1.3, non-ASCII untracked names arrive C-quoted from git and lose test credit:** rare, and switching to `-z` output is only worth doing when that function is touched anyway.
+- **1.5, citation regex ignores a `#section` or heading suffix:** the two live uses are correct, and the `§` form is the checked pointer.
+- **1.5, a citation and its `§` pointer on separate lines:** fails loud, never a silent pass. Keep them on one line.
+- **1.5, `node -e "import(...)"` bypasses the script-path check and `--emit-edges=path`:** one live case, which is correct; the `=path` form is a silent no-op and both callers use the space form.
+- **2.4, PowerShell sync check compares only `.mjs`, `.json` and `.md` names:** it only detects, and the real exposure is a hand-placed file.
+- **2.4, Makefile reads every mermaid block and accepts a missing frontmatter closer while `build.ps1` reads the first:** SKILL.md has one block and a closed frontmatter, so there is no divergence today.
+- **2.4, `build.ps1` hashtable order, zip `Substring` path math, `Set-Content` without `-NoNewline`:** the first is refuted (no key is a substring of another), the second equals `GetRelativePath`, the third is a cosmetic trailing newline.
+- **2.5, `scope_stability` counts files only:** a same-count file swap is caught by the issue trend metric.
+- **2.7, CRLF in the template-parity rule:** refuted, since another rule already fails on any carriage return. A missing `SKELETON:END` marker only changes a reported line number. Session-title quoting and a missing `session_title` are already listed in CLAUDE.md. `process.exit(0)` against `exitCode` in the gates: the pass output is one short line, so truncation is not a risk. `kg-edges.jsonl` is gitignored, never synced and removed by `clean`.
+- **2.7, commit prefix called a contradiction:** refuted. The tag is mandatory and only the subject text after it is free.
+
+### Notes
+
+- **Windows and `build.ps1` were not run.** Every `build.ps1` edit was made and checked by reading only, and the Windows skip behavior was checked by a run with `process.platform` faked to `win32`: the total number of tests matched Linux and the skipped count matched the number of POSIX-only tests. A real Windows run has not happened.
+- **`TEST_COUNT` now means passed plus skipped.** README, CLAUDE.md and both build scripts say so. It went from 1194 to 1207 (13 tests added) and the README tests badge moved with it. The register baseline was regenerated and no ceiling was raised.
+- No new full-corpus walk over `plans/`, so no cost note.
+
 ## [2.72.1] - 2026-12-01
 
 **A bug-fix release for audit findings in the schema, parser, scorer and gate scripts, plus small doc and build corrections.** No protocol change; one doc rule is clarified (a `Left alone:` line that begins with `none` is not relayed).
