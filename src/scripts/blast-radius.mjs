@@ -291,7 +291,7 @@ const CODE_EXTS = new Set([
 const PUBLIC_API_RE = /^\+\s*(export\b|pub\s|public\s|def\s+[a-z]|func\s+[A-Z])/;
 
 function publicApiTouch() {
-  if (!CODE_EXTS.has(extname(repoRel))) return { score: 0, hits: 0 };
+  if (!CODE_EXTS.has(extname(repoRel).toLowerCase())) return { score: 0, hits: 0 };
   let adds;
   const created = untrackedLines();
   if (created !== null) {
@@ -364,9 +364,10 @@ function testDelta() {
 
 // -----------------------------------------------------------------------------
 // Signal 6 — Iteration history
-// File appeared in a prior iteration's manifest (state.md change manifest) of
-// the active plan. Heuristic: grep prior plans/.current_plan/state.md for path.
-// Score: 0 or 1.
+// The file's repo-root-relative path appears anywhere in the active plan's
+// state.md (any section, not only the change manifest) or in a checkpoints/*.md
+// file: it was already touched or named earlier in this plan. Heuristic text
+// match against the plan named by plans/.current_plan. Score: 0 or 1.
 // -----------------------------------------------------------------------------
 
 function iterationHistory() {
@@ -376,7 +377,7 @@ function iterationHistory() {
     const ptr = readFileSync(join(root, "plans", ".current_plan"), "utf-8").trim();
     if (!ptr) return { score: 0, prior: false };
     const planDir = join(root, "plans", ptr);
-    // Look in checkpoints/ for prior iteration markers and decisions.md mentions.
+    // Candidates: state.md and every checkpoints/*.md. decisions.md is NOT read.
     const candidates = [];
     const stPath = join(planDir, "state.md");
     if (existsSync(stPath)) candidates.push(stPath);
@@ -412,7 +413,7 @@ function emitUnknown(reason) {
   process.exit(0);
 }
 
-if (!isGitRepo()) emitUnknown("no-git");
+if (!isGitRepo()) emitUnknown(timedOut ? "timeout" : "no-git");
 
 // Root-frame derivation: derive the repo
 // root ONCE here (fallback to cwd on rev-parse failure), consumed by sharedPath(),

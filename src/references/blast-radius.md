@@ -13,7 +13,7 @@ A small change in a shared module can ripple to dozens of callers. A large chang
 | `LOW(N)` | 0–2 | Localized, safe to interpret as low-risk on its own |
 | `MED(N)` | 3–5 | Reaches multiple callers or shared paths; warrants a glance at REFLECT |
 | `HIGH(N)` | ≥6 | Wide reach (shared module, public API, many reverse deps); reviewer must surface it |
-| `UNKNOWN(reason)` | — | Could not score (no git, binary file, script unavailable). Inform-only. |
+| `UNKNOWN(reason)` | — | Could not score (no git, binary file, scan timeout, failed reverse-dependency search, script unavailable). Inform-only. |
 
 `Score = Σ(signal weights)`. Tier = triage label; score = comparison within tier.
 
@@ -26,7 +26,7 @@ A small change in a shared module can ripple to dozens of callers. A large chang
 | Shared-path flag | 0 or 2 | repo-root-relative path matches `(^|/)(lib|core|shared|common|utils|types)/` (case-insensitive) |
 | Public-API touch | 0 or 2 | diff added line matches `^\+\s*(export\b|pub\s|public\s|def\s+[a-z]|func\s+[A-Z])` (extension-aware; `func\s+[A-Z]` covers Go exported funcs) |
 | Test coverage delta | 0 or -1 | tests in same iteration added/modified for this file (subtracts 1 — testing reduces effective radius) |
-| Iteration history | 0 or 1 | file appeared in a previous iteration's manifest in the same plan (proximity to 3-strike) |
+| Iteration history | 0 or 1 | the file's path appears in the active plan's `state.md` (any section) or a `checkpoints/*.md` file, meaning it was already touched or named earlier in this plan (proximity to 3-strike) |
 
 Signals are intentionally cheap. No AST, no language server, no LLM. False negatives on dynamic dispatch are accepted.
 
@@ -75,6 +75,8 @@ Failure modes (all exit 0; informational):
 - File not on disk and not in the diff (deleted prior, never existed) → `radius:UNKNOWN(not-tracked)`
 - Target path is a directory → `radius:UNKNOWN(is-directory)`
 - No file argument supplied → `radius:UNKNOWN(no-file-arg)`
+- Scan hit the time limit → `radius:UNKNOWN(timeout)`
+- Reverse-dependency search failed (git grep and grep both) → `radius:UNKNOWN(grep-failed)`
 
 ## Limitations (known false negatives)
 

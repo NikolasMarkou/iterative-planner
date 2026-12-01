@@ -271,6 +271,16 @@ describe("blast-radius.mjs — H2: signal scoring", () => {
     } finally { removeTempDir(cwd); }
   });
 
+  it("an upper-case extension (UP.JS, untracked) still earns the public-API signal", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "UP.JS"), "export const up = 1;\n");
+      const r = run(cwd, "UP.JS", "--json");
+      const o = JSON.parse(r.stdout.trim());
+      assert.equal(o.signals.api.score, 2, JSON.stringify(o.signals.api));
+    } finally { removeTempDir(cwd); }
+  });
+
   it("LOC churn > 20 lines scores loc >= 1", () => {
     const cwd = makeTempDir();
     try {
@@ -836,6 +846,18 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
   it("a timed-out `git grep` yields radius:UNKNOWN(timeout), exit 0", () => {
     const repo = makeTempDir();
     const shim = shimDirWith('if [ "$1" = "grep" ]; then sleep 4; fi');
+    try {
+      writeFileSync(join(repo, "m.js"), "export const m = 1;\n");
+      commitAll(repo);
+      const r = runWith(repo, shim, "m.js");
+      assert.equal(r.stdout.trim(), "radius:UNKNOWN(timeout)");
+      assert.equal(r.exitCode, 0);
+    } finally { removeTempDir(repo); removeTempDir(shim); }
+  });
+
+  it("a timeout during the git repo check yields radius:UNKNOWN(timeout), not no-git", POSIX_ONLY, () => {
+    const repo = makeTempDir();
+    const shim = shimDirWith('if [ "$1" = "rev-parse" ]; then sleep 4; fi');
     try {
       writeFileSync(join(repo, "m.js"), "export const m = 1;\n");
       commitAll(repo);
