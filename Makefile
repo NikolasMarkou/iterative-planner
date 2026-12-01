@@ -312,7 +312,7 @@ lint:
 
 # Run tests
 # NOTE: check-test-count.mjs is the ONE suite runner. It enumerates every src/scripts/*.test.mjs, runs
-# the suite once, fails on any failing test, compares TEST_COUNT against the live pass count (plus skipped on win32 only; a skip elsewhere fails;
+# the suite once, fails on any failing test, compares TEST_COUNT against the live pass count (plus skipped on win32 only; a skip elsewhere fails, and any todo test fails;
 # defect #7: README<->TEST_COUNT parity passes when BOTH are stale) and prints an excerpt of any failure.
 # This target used to run `node --test <list>` first, which paid for the ~90s suite twice.
 # It is NOT in `validate`, which must stay fast and suite-free.

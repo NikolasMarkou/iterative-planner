@@ -31,8 +31,11 @@
 // lines up. `evaluate` takes the platform as an optional input (default `process.platform`) so tests
 // can inject it.
 //
+// A `todo` test is counted in neither pass nor skipped, and a failing todo does not fail the run, so it is a
+// gate-free way to switch a test off on any platform. The gate FAILS on any todo > 0, on every platform.
+//
 // Exit codes: 0 = TEST_COUNT matches the live passed plus skipped count and the suite is green.
-//             1 = mismatch, any failing test, a skipped test off win32, unparseable TAP, or missing TEST_COUNT.
+//             1 = mismatch, any failing test, a todo test, a skipped test off win32, unparseable TAP, or missing TEST_COUNT.
 //
 // Pure functions (parseTapSummary / parseTestCount / evaluate) are importable
 // without side effects via the isEntryPoint guard — the test suite exercises them
@@ -53,8 +56,8 @@ const CHILD_ENV_FLAG = "IP_CHECK_TEST_COUNT_CHILD";
  * Parse `node --test` summary lines (TAP `# pass N` or spec `ℹ pass N`) out of captured output.
  * Last occurrence of each key wins, so interleaved/nested summaries are tolerated.
  * @param {string} tapText - Captured stdout (+stderr) of a `node --test` run.
- * `skipped` reads 0 when the summary has no skipped line.
- * @returns {{ok: boolean, pass: number|null, fail: number|null, tests: number|null, skipped: number|null, error?: string}}
+ * `skipped` and `todo` read 0 when the summary has no such line.
+ * @returns {{ok: boolean, pass: number|null, fail: number|null, tests: number|null, skipped: number|null, todo: number|null, error?: string}}
  */
 export function parseTapSummary(tapText) {
   const text = String(tapText ?? "");
@@ -69,6 +72,7 @@ export function parseTapSummary(tapText) {
   const fail = lastCount("fail");
   const tests = lastCount("tests");
   const skipped = lastCount("skipped") ?? 0;
+  const todo = lastCount("todo") ?? 0;
   if (pass === null || fail === null) {
     return {
       ok: false,
@@ -76,11 +80,12 @@ export function parseTapSummary(tapText) {
       fail: null,
       tests: null,
       skipped: null,
+      todo: null,
       error:
         "could not parse a TAP summary from the test run — no `# pass N` / `# fail N` lines found",
     };
   }
-  return { ok: true, pass, fail, tests, skipped };
+  return { ok: true, pass, fail, tests, skipped, todo };
 }
 
 /**
@@ -134,7 +139,8 @@ export function failureExcerpt(tapText) {
  * Pure comparison of a captured test run against the declared TEST_COUNT (compared to pass + skipped).
  * No I/O — the CLI supplies the captured TAP text and the raw TEST_COUNT contents.
  * Contract: `platform` (default `process.platform`) decides whether skips are legitimate: only "win32"
- * may report skipped tests; on any other platform skipped > 0 is a failure.
+ * may report skipped tests; on any other platform skipped > 0 is a failure. A todo test (todo > 0) is a
+ * failure on every platform: it is counted in neither pass nor skipped, so it would hide a disabled test.
  * @param {{tapText?: string, testCountRaw?: string|null, childStatus?: number|null, platform?: string}} input
  * @returns {{exitCode: number, stdout: string[], stderr: string[], summary: object}}
  */
@@ -165,6 +171,15 @@ export function evaluate({ tapText = "", testCountRaw = null, childStatus = 0, p
   if (summary.skipped > 0 && platform !== "win32") {
     stderr.push(
       `check-test-count: FAIL — the suite reports ${summary.skipped} skipped test(s) on ${platform}. Skipped tests are only expected on win32 (the POSIX-only tests); a disabled test must be re-enabled or the skip justified.`,
+    );
+    failed = true;
+  }
+
+  // A todo test counts toward neither pass nor skipped and its failure does not fail the run, so it would
+  // switch a test off silently on any platform, win32 included.
+  if (summary.todo > 0) {
+    stderr.push(
+      `check-test-count: FAIL — the suite reports ${summary.todo} todo test(s). Todo tests are not counted in pass or skipped and a failing one does not fail the run; a disabled test must be re-enabled or removed (and lower TEST_COUNT if it is removed).`,
     );
     failed = true;
   }

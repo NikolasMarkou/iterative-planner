@@ -120,6 +120,25 @@ const TAP_NO_SKIPPED_LINE = `# tests 4
 # fail 0
 `;
 
+// Real `node --test` shape for a run holding todo tests: a todo test is counted in `tests` and
+// `todo` but in neither `pass` nor `skipped`, and a failing todo does not raise `fail`.
+const TAP_TODO = `1..5
+# tests 5
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 2
+`;
+
+const SPEC_TODO = `ℹ tests 2
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ todo 1
+`;
+
 const TAP_MALFORMED = `TypeError: Cannot read properties of undefined (reading 'x')
     at file:///repo/src/scripts/thing.mjs:12:5
 `;
@@ -164,6 +183,13 @@ describe("check-test-count — parseTapSummary", () => {
     assert.strictEqual(parseTapSummary(SPEC_SKIPPED).skipped, 1);
     assert.strictEqual(parseTapSummary(TAP_GREEN).skipped, 0);
     assert.strictEqual(parseTapSummary(TAP_NO_SKIPPED_LINE).skipped, 0);
+  });
+
+  it("todo: TAP `# todo 2` and spec `ℹ todo 1` parse; a summary without the line reads 0", () => {
+    assert.strictEqual(parseTapSummary(TAP_TODO).todo, 2);
+    assert.strictEqual(parseTapSummary(SPEC_TODO).todo, 1);
+    assert.strictEqual(parseTapSummary(TAP_GREEN).todo, 0);
+    assert.strictEqual(parseTapSummary(TAP_NO_SKIPPED_LINE).todo, 0);
   });
 
   it("spec reporter: failureExcerpt picks up ✖ lines", () => {
@@ -243,6 +269,27 @@ describe("check-test-count — evaluate", () => {
         assert.match(msg, /re-enabled|justif/i);
       }
     }
+  });
+
+  it("any todo test fails on every platform, even when the count lines up, and the message names the todo count", () => {
+    for (const platform of ["linux", "darwin", "win32"]) {
+      for (const [tapText, testCountRaw, n] of [[TAP_TODO, "3", 2], [SPEC_TODO, "1", 1]]) {
+        const r = evaluate({ tapText, testCountRaw, platform });
+        assert.strictEqual(r.exitCode, 1, `platform=${platform}`);
+        assert.deepStrictEqual(r.stdout, [], "no PASS line when a test is todo");
+        const msg = r.stderr.join("\n");
+        assert.match(msg, new RegExp(`${n} todo test\\(s\\)`));
+        assert.match(msg, /not counted/);
+        assert.match(msg, /re-enabled or removed/);
+        assert.match(msg, /lower TEST_COUNT/i);
+      }
+    }
+  });
+
+  it("a summary without a todo line parses todo 0 and passes", () => {
+    const r = evaluate({ tapText: TAP_NO_SKIPPED_LINE, testCountRaw: "4", platform: "linux" });
+    assert.strictEqual(r.summary.todo, 0);
+    assert.strictEqual(r.exitCode, 0);
   });
 
   it("the platform defaults to process.platform", () => {
