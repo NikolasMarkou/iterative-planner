@@ -222,8 +222,9 @@ function reverseDeps() {
   // A bundler query or hash after the path ("./foo?raw", "./foo.js?worker") still counts for from,
   // require and a quoted import, but only after the name: "./my-foo?x" and "./foo-bar?x" do not.
   // The path prefix may not cross a `?` or `#` (so "./bar?x=/foo" is not an importer of foo.js), but a
-  // specifier may START with `#` ("#internal/foo", a package.json imports map): hence the leading `#?`.
-  const seg = "(#?[^'\"?#]*[/\\\\])?";
+  // specifier may START with `#` ("#internal/foo", "#foo": a package.json imports map): hence the leading
+  // `#` alternative for a bare alias and the leading `#?` before a path.
+  const seg = "(#|#?[^'\"?#]*[/\\\\])?";
   const ext2 = "(\\.[A-Za-z0-9]+)?";
   const suffix = "([?#][^'\"]*)?"; // bundler query or hash after a module path: "./foo?raw", "./foo.js?worker", "./foo#frag"
   const nid = "[^A-Za-z0-9_]";

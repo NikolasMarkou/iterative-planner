@@ -491,7 +491,7 @@ describe("blast-radius.mjs — #9: deps + tests signal contributions", () => {
     } finally { removeTempDir(cwd); }
   });
 
-  it("deps signal: a name inside a query or hash after a slash is not an importer, a leading # specifier still is (./bar?x=/foo, ./bar#a/foo no; #internal/foo yes)", () => {
+  it("deps signal: a name inside a query or hash after a slash is not an importer, a leading # specifier still is (./bar?x=/foo, ./bar#a/foo no; #internal/foo, bare #foo yes)", () => {
     const cwd = makeTempDir();
     try {
       writeFileSync(join(cwd, "foo.js"), "export const f = 1;\n");
@@ -503,9 +503,11 @@ describe("blast-radius.mjs — #9: deps + tests signal contributions", () => {
       const o = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
       assert.equal(o.signals.deps.count, 0, JSON.stringify(o.signals.deps));
       writeFileSync(join(cwd, "u5.js"), 'import d from "#internal/foo";\n');
+      writeFileSync(join(cwd, "u6.js"), 'import e from "#foo";\n');
+      writeFileSync(join(cwd, "u7.js"), 'const g = require("#foo");\n');
       commitAll(cwd);
       const p = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
-      assert.equal(p.signals.deps.count, 1, JSON.stringify(p.signals.deps));
+      assert.equal(p.signals.deps.count, 3, JSON.stringify(p.signals.deps));
     } finally { removeTempDir(cwd); }
   });
 
