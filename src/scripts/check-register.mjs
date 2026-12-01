@@ -361,23 +361,29 @@ if (isEntryPoint) {
   // code path, not the baseline file: hand-editing register-baseline.json to the live number
   // still reaches green. Only the pin test (every ceiling must equal live measurement) catches that.
   const argv = process.argv.slice(2);
-  // Reject every `--` token that is not exactly one of the two flags: a mistyped flag
-  // (`--raise=X`, `--help`) used to be ignored, and a stray `--regenerate --help` once rewrote the
-  // real baseline. `--raise=X` is refused on purpose (one syntax: a space before the file).
-  for (const token of argv) {
-    if (token.startsWith("--") && token !== "--regenerate" && token !== "--raise") {
-      console.error(
-        `check-register: FAIL: unknown flag ${token}; the flags are --regenerate and --raise <file> (a space before the file, not =)`,
-      );
-      process.exit(1);
+  // Accept only `--regenerate`, `--raise`, and the one token right after a `--raise` (its file
+  // value). Anything else, `--` or single-dash or a stray word, is refused: a mistyped flag
+  // (`--raise=X`, `--help`, `-h`) used to be ignored, and a stray `--regenerate --help` once
+  // rewrote the real baseline. `--raise=X` is refused on purpose (one syntax: a space before the
+  // file). A value that starts with `-` is left to the "needs a file path" check below.
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token === "--regenerate") continue;
+    if (token === "--raise") {
+      i++;
+      continue;
     }
+    console.error(
+      `check-register: FAIL: unknown argument ${token}; the flags are --regenerate and --raise <file> (a space before the file, not =)`,
+    );
+    process.exit(1);
   }
   const wantsRegenerate = argv.includes("--regenerate");
   const raiseNames = new Set();
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] !== "--raise") continue;
     const value = argv[i + 1];
-    if (!value || value.startsWith("--")) {
+    if (!value || value.startsWith("-")) {
       console.error(
         "check-register: FAIL [register-raise] — --raise needs a file path, e.g. --raise CLAUDE.md",
       );

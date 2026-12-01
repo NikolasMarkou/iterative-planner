@@ -979,7 +979,7 @@ test("an unknown flag exits 1, names the flag, and leaves the baseline untouched
     for (const args of [["--bogus"], ["--help"], ["--regenerate", "--bogus"]]) {
       const res = runCliAgainst(root, args);
       assert.equal(res.status, 1, `args ${args}: expected exit 1; stdout=${res.stdout}`);
-      assert.match(res.stderr, /unknown flag/);
+      assert.match(res.stderr, /unknown argument/);
       assert.ok(res.stderr.includes(args[args.length - 1]), `message must name ${args[args.length - 1]}`);
       assert.equal(baselineBytes(root), before, `args ${args}: baseline must be untouched`);
     }
@@ -988,13 +988,48 @@ test("an unknown flag exits 1, names the flag, and leaves the baseline untouched
   }
 });
 
-test("--raise=FILE (equals form) is rejected as an unknown flag, with the space form named; baseline untouched", () => {
+test("single-dash tokens and stray words are refused too, never ignored; baseline untouched", () => {
+  const root = makeFixtureRoot();
+  try {
+    const before = baselineBytes(root);
+    const cases = [
+      ["-h"],
+      ["--regenerate", "-h"],
+      ["--regenerate", "--raise", "CLAUDE.md", "-x"],
+      ["--regenerate", "-raise", "CLAUDE.md"],
+      ["foo"],
+      ["--regenerate", "foo"],
+    ];
+    for (const args of cases) {
+      const res = runCliAgainst(root, args);
+      assert.equal(res.status, 1, `args ${args}: expected exit 1; stdout=${res.stdout}`);
+      assert.match(res.stderr, /unknown argument/, `args ${args}`);
+      assert.match(res.stderr, /--regenerate and --raise <file>/, `args ${args}`);
+      assert.equal(baselineBytes(root), before, `args ${args}: baseline must be untouched`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("--regenerate --raise CLAUDE.md is still accepted (the file value is not an unknown argument)", () => {
+  const root = makeFixtureRoot();
+  try {
+    const res = runCliAgainst(root, ["--regenerate", "--raise", "CLAUDE.md"]);
+    assert.equal(res.status, 0, `expected exit 0; stderr=${res.stderr}`);
+    assert.doesNotMatch(res.stderr, /unknown argument/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("--raise=FILE (equals form) is rejected as an unknown argument, with the space form named; baseline untouched", () => {
   const root = makeFixtureRoot();
   try {
     const before = baselineBytes(root);
     const res = runCliAgainst(root, ["--regenerate", "--raise=CLAUDE.md"]);
     assert.equal(res.status, 1, `expected exit 1; stdout=${res.stdout}`);
-    assert.match(res.stderr, /unknown flag --raise=CLAUDE\.md/);
+    assert.match(res.stderr, /unknown argument --raise=CLAUDE\.md/);
     assert.match(res.stderr, /--raise <file>/);
     assert.equal(baselineBytes(root), before);
   } finally {
