@@ -448,6 +448,62 @@ describe("blast-radius.mjs — #9: deps + tests signal contributions", () => {
     } finally { removeTempDir(cwd); }
   });
 
+  it("deps signal: a hyphen or a dot in a quoted module path is not a name boundary (foo.js vs ./my-foo, foo-utils, ./foo.module.css, side-effect import)", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "foo.js"), "export const f = 1;\n");
+      writeFileSync(join(cwd, "u1.js"), 'import x from "./my-foo";\n');
+      writeFileSync(join(cwd, "u2.js"), 'import y from "foo-utils";\n');
+      writeFileSync(join(cwd, "u3.js"), 'import z from "./foo.module.css";\n');
+      writeFileSync(join(cwd, "u4.js"), 'import "./my-foo";\nimport "./foo.module.css";\n');
+      commitAll(cwd);
+      const o = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
+      assert.equal(o.signals.deps.count, 0, JSON.stringify(o.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
+  it("deps signal: unquoted idioms and quoted side-effect imports still count (Python import foo, Java import com.x.foo, Rust use crate::foo, import \"./foo.js\")", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "foo.js"), "export const f = 1;\n");
+      writeFileSync(join(cwd, "p.py"), "import foo\n");
+      writeFileSync(join(cwd, "J.java"), "import com.x.foo;\n");
+      writeFileSync(join(cwd, "r.rs"), "use crate::foo;\n");
+      writeFileSync(join(cwd, "s.js"), 'import "./foo.js";\n');
+      commitAll(cwd);
+      const o = JSON.parse(run(cwd, "foo.js", "--json").stdout.trim());
+      assert.equal(o.signals.deps.count, 4, JSON.stringify(o.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
+  it("deps signal: #include matches the file name at the start of a path segment (a.c vs \"data.h\" no; \"a.h\", <sys/a.h> yes)", () => {
+    const cwd = makeTempDir();
+    try {
+      writeFileSync(join(cwd, "a.c"), "int a;\n");
+      writeFileSync(join(cwd, "d.c"), '#include "data.h"\n#include "data_a.h"\n');
+      commitAll(cwd);
+      assert.equal(JSON.parse(run(cwd, "a.c", "--json").stdout.trim()).signals.deps.count, 0);
+      writeFileSync(join(cwd, "e.c"), '#include "a.h"\n');
+      writeFileSync(join(cwd, "f.c"), "#include <sys/a.h>\n");
+      commitAll(cwd);
+      assert.equal(JSON.parse(run(cwd, "a.c", "--json").stdout.trim()).signals.deps.count, 2);
+    } finally { removeTempDir(cwd); }
+  });
+
+  it("deps signal: a Windows-style backslash path separator still starts a path segment (require and from)", () => {
+    const cwd = makeTempDir();
+    try {
+      mkdirSync(join(cwd, "lib"));
+      writeFileSync(join(cwd, "lib", "foo.js"), "exports.a = 1;\n");
+      writeFileSync(join(cwd, "w1.js"), 'const f = require(".\\\\lib\\\\foo.js");\n');
+      writeFileSync(join(cwd, "w2.js"), "export { a } from '..\\foo';\n");
+      writeFileSync(join(cwd, "w3.js"), 'const g = require(".\\\\lib\\\\myfoo.js");\n');
+      commitAll(cwd);
+      const o = JSON.parse(run(cwd, "lib/foo.js", "--json").stdout.trim());
+      assert.equal(o.signals.deps.count, 2, JSON.stringify(o.signals.deps));
+    } finally { removeTempDir(cwd); }
+  });
+
   it("deps signal: no importer contributes deps.score=0 (count=0)", () => {
     const cwd = makeTempDir();
     try {

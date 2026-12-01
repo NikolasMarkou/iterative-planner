@@ -214,13 +214,21 @@ function reverseDeps() {
   // Pattern goes into git grep / grep as an argv element — never shell-interpreted.
   const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // POSIX ERE only (no \b, lookaround or \w): git grep -E and grep -E must read it alike.
-  // from/require need the name to start a path segment (right after the quote or a `/`) and allow
-  // an explicit extension before the closing quote; import/use need a non-identifier character on
-  // both sides of the name. So "a" is not found inside "data" or "./data.js".
-  const seg = "([^'\"]*/)?";
+  // from/require/include need the name to start a path segment (right after the quote or a `/` or
+  // `\`) and allow an explicit extension before the closing quote. import/use match the name between
+  // non-identifier characters, but a hyphen or a dot never bounds it: an unquoted `import` name has
+  // no quote before it, so a quoted path only matches through the segment rule, and `use` rejects `-` and `.`.
+  // So "a" is not found inside "data" or "./data.js", and "foo" not in "./my-foo" or "foo.module.css".
+  const seg = "([^'\"]*[/\\\\])?";
   const ext2 = "(\\.[A-Za-z0-9]+)?";
   const nid = "[^A-Za-z0-9_]";
-  const pat = `(from ['\"]${seg}${escaped}${ext2}['\"]|require\\(['\"]${seg}${escaped}${ext2}['\"]\\)|import ([^;]*${nid})?${escaped}(${nid}|$)|use ([a-zA-Z0-9_:]*${nid})?${escaped}(${nid}|$)|include [\"<][^\">]*${escaped})`;
+  const nidAfter = "[^A-Za-z0-9_.-]";
+  const nidPre = "[^A-Za-z0-9_'\"]";
+  const impA = `import ([^;'\"]*${nidPre})?${escaped}(${nid}|$)`;
+  const impB = `import [^;'\"]*['\"]${seg}${escaped}${ext2}['\"]`;
+  const useA = `use ([a-zA-Z0-9_:]*[^A-Za-z0-9_-])?${escaped}(${nidAfter}|$)`;
+  const inc = `include [\"<]([^\">]*[/\\\\])?${escaped}${ext2}[\">]`;
+  const pat = `(from ['\"]${seg}${escaped}${ext2}['\"]|require\\(['\"]${seg}${escaped}${ext2}['\"]\\)|${impA}|${impB}|${useA}|${inc})`;
   // Use git grep when in repo (faster, respects .gitignore); fall back to grep -r
   // ONLY on a real git failure.
   //

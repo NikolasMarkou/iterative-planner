@@ -84,7 +84,10 @@ Failure modes (all exit 0; informational):
 - Dependency injection containers and string-based references (e.g. `service_locator.get("foo")`) are invisible to grep.
 - Re-exports through barrel files inflate or hide reverse-dep count depending on grep pattern.
 - Generated code: a small change in a generator template can have huge ripple invisible to git diff (only the template is in diff).
-- Python dotted imports (`from pkg.foo import x`) and multi-line import lists are missed, and a path that only ends in the file name counts as an importer.
+- `from`, `require` and `export ... from` count only when the name starts a path segment (after `/` or `\`) and carries at most one extension, so `./data.js` is not an importer of `a.js`.
+- `import` and `use` match the name between non-identifier characters, and a hyphen or a dot in a quoted path is never a boundary, so `./my-foo` and `./foo.module.css` do not count for `foo.js`.
+- `#include` needs the name at the start of a path segment with at most one extension, so `#include "data.h"` is not an importer of `a.c`.
+- Python dotted imports (`from pkg.foo import x`), multi-line import lists and a name that follows `import` after a quote on the same line are missed.
 - The public-API pattern misses Python `async def` and `class`, CommonJS `module.exports` / `exports.x` and Go types and receiver methods.
 - A path outside the repo is scored as an untracked file instead of being refused.
 - Glob characters in a path (`pages/[id].tsx`) hide sibling files from the dependent count, and C-quoted non-ASCII names lose the test credit.
