@@ -321,6 +321,10 @@ if (isEntryPoint) {
       floorFailures.push(`${dir} contributed 0 .md files (each scanned dir must contribute >= 1)`);
     }
   }
+  // SKILL.md is listed unconditionally, so a missing one would otherwise throw ENOENT mid-scan.
+  if (!existsSync(join(repoRoot, "src/SKILL.md"))) {
+    floorFailures.push("src/SKILL.md is missing (the core protocol file must exist)");
+  }
   if (files.length < EXPECTED_MIN_PROSE_FILES) {
     floorFailures.push(`scanned only ${files.length} prose file(s), below EXPECTED_MIN_PROSE_FILES = ${EXPECTED_MIN_PROSE_FILES}`);
   }

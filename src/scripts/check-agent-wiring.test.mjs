@@ -706,6 +706,23 @@ test("real CLI FAIL [scan-floor]: an emptied scan dir -> exit 1 naming the empty
   }
 });
 
+test("real CLI FAIL [scan-floor]: a missing src/SKILL.md -> exit 1 naming it, no ENOENT stack", () => {
+  // Counts are chosen so the floor total (22 files + the always-listed SKILL.md = 23)
+  // is met: only the missing-file check can fire, so the old ENOENT crash is what it replaces.
+  const root = makeWiringFixtureRoot({ agents: 8, modules: 5, references: 9 });
+  rmSync(join(root, "src", "SKILL.md"));
+  try {
+    const res = runWiringCliAgainst(root);
+    assert.strictEqual(res.status, 1, `exit ${res.status}\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+    assert.match(res.stderr, /check-agent-wiring: FAIL \[scan-floor\]/);
+    assert.match(res.stderr, /src\/SKILL\.md is missing/);
+    assert.ok(!res.stderr.includes("ENOENT"), "a missing SKILL.md must be reported, not thrown");
+    assert.ok(!res.stdout.includes("PASS"), "a floored run must not print PASS");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("real CLI FAIL [scan-floor]: all dirs contribute but total is below EXPECTED_MIN_PROSE_FILES", () => {
   const root = makeWiringFixtureRoot({ agents: 1, modules: 1, references: 1 });
   try {
