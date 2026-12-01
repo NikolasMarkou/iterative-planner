@@ -361,6 +361,17 @@ if (isEntryPoint) {
   // code path, not the baseline file: hand-editing register-baseline.json to the live number
   // still reaches green. Only the pin test (every ceiling must equal live measurement) catches that.
   const argv = process.argv.slice(2);
+  // Reject every `--` token that is not exactly one of the two flags: a mistyped flag
+  // (`--raise=X`, `--help`) used to be ignored, and a stray `--regenerate --help` once rewrote the
+  // real baseline. `--raise=X` is refused on purpose (one syntax: a space before the file).
+  for (const token of argv) {
+    if (token.startsWith("--") && token !== "--regenerate" && token !== "--raise") {
+      console.error(
+        `check-register: FAIL: unknown flag ${token}; the flags are --regenerate and --raise <file> (a space before the file, not =)`,
+      );
+      process.exit(1);
+    }
+  }
   const wantsRegenerate = argv.includes("--regenerate");
   const raiseNames = new Set();
   for (let i = 0; i < argv.length; i++) {
@@ -388,6 +399,16 @@ if (isEntryPoint) {
       console.error(
         `check-register: FAIL [register-floor] — refusing to regenerate from only ${scanned} docs, expected >= ${EXPECTED_MIN_FILES}`,
       );
+      process.exit(1);
+    }
+    // A gutted doc must not get a baseline entry written for it: the read-only gate would then
+    // hold the near-empty measurement as the new ceiling.
+    const tiny = Object.entries(measurements).filter(([, m]) => m.words < MIN_WORDS);
+    if (tiny.length > 0) {
+      console.error(
+        `check-register: FAIL [register-floor] — refusing to regenerate with ${tiny.length} doc(s) under ${MIN_WORDS} words:`,
+      );
+      for (const [file, m] of tiny) console.error(`  ${file}: ${m.words} words`);
       process.exit(1);
     }
     // An unreadable/absent committed baseline has no ceilings to raise, so the

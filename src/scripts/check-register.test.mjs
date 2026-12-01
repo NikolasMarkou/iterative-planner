@@ -946,3 +946,58 @@ test("D-037: what DOES catch a hand-edited ceiling is the pin test's equality, a
   // which never sees the file being written by hand at all.
   assert.deepEqual(ceilingRises(measurements, exact), []);
 });
+
+// --- audit 1.6: --regenerate floor guard and unknown-flag rejection --------
+// Each case runs against a fixture root and asserts the baseline bytes are
+// untouched. Never try a new flag against the real repo (a stray --help once
+// regenerated the real baseline).
+
+function baselineBytes(root) {
+  return readFileSync(join(root, "src", "scripts", "register-baseline.json"), "utf8");
+}
+
+test("--regenerate refuses a near-empty doc: exit 1, [register-floor] naming the doc, baseline bytes unchanged", () => {
+  const tiny = "Too short to be a real doc.\n";
+  assert.ok(wordCount(tiny) < MIN_WORDS, "precondition: the fixture doc is under MIN_WORDS");
+  const root = makeFixtureRoot({ content: { "src/commands/ip-dashboard.md": tiny } });
+  try {
+    const before = baselineBytes(root);
+    const res = runCliAgainst(root, ["--regenerate"]);
+    assert.equal(res.status, 1, `expected exit 1; stdout=${res.stdout}`);
+    assert.match(res.stderr, /\[register-floor\]/);
+    assert.match(res.stderr, /src\/commands\/ip-dashboard\.md/);
+    assert.equal(baselineBytes(root), before, "baseline must be left untouched");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an unknown flag exits 1, names the flag, and leaves the baseline untouched", () => {
+  const root = makeFixtureRoot();
+  try {
+    const before = baselineBytes(root);
+    for (const args of [["--bogus"], ["--help"], ["--regenerate", "--bogus"]]) {
+      const res = runCliAgainst(root, args);
+      assert.equal(res.status, 1, `args ${args}: expected exit 1; stdout=${res.stdout}`);
+      assert.match(res.stderr, /unknown flag/);
+      assert.ok(res.stderr.includes(args[args.length - 1]), `message must name ${args[args.length - 1]}`);
+      assert.equal(baselineBytes(root), before, `args ${args}: baseline must be untouched`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("--raise=FILE (equals form) is rejected as an unknown flag, with the space form named; baseline untouched", () => {
+  const root = makeFixtureRoot();
+  try {
+    const before = baselineBytes(root);
+    const res = runCliAgainst(root, ["--regenerate", "--raise=CLAUDE.md"]);
+    assert.equal(res.status, 1, `expected exit 1; stdout=${res.stdout}`);
+    assert.match(res.stderr, /unknown flag --raise=CLAUDE\.md/);
+    assert.match(res.stderr, /--raise <file>/);
+    assert.equal(baselineBytes(root), before);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
