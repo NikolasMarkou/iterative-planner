@@ -206,7 +206,6 @@ validate:
 	@# below shipped that way, enforcing only whichever entry was listed last. A `{ }` brace group
 	@# runs in the recipe shell, so `exit 1` ends the recipe and make fails. Single-line uses
 	@# OUTSIDE a loop (where the subshell is the whole recipe line) are correct - do not churn them.
-	@# DECISION plan-2026-09-09T082122-64c4de78/D-011
 	@for ref in $$(grep -oE 'references/[a-z0-9_-]+\.md' $(SKILL_FILE) | sort -u); do \
 		test -f "src/$$ref" || { echo "ERROR: $(SKILL_FILE) references src/$$ref but file not found" && exit 1; }; \
 	done
@@ -395,8 +394,8 @@ sync-skill:
 # build package) writes, or .claude. Detect only, NEVER delete. Skipped for a git checkout (D-009).
 # The flag is accumulated and tested after the loop so a bad entry fails the target from ANY
 # iteration, not just the last (a subshell exit would not). It runs before the success line.
-	@if [ ! -e "$(SKILL_INSTALL_DIR)/.git" ]; then bad=0; for p in "$(SKILL_INSTALL_DIR)"/* "$(SKILL_INSTALL_DIR)"/.[!.]*; do \
-		[ -e "$$p" ] || continue; e=$$(basename "$$p"); \
+	@if [ ! -e "$(SKILL_INSTALL_DIR)/.git" ]; then bad=0; for p in "$(SKILL_INSTALL_DIR)"/* "$(SKILL_INSTALL_DIR)"/.[!.]* "$(SKILL_INSTALL_DIR)"/..?*; do \
+		[ -e "$$p" ] || [ -L "$$p" ] || continue; e=$$(basename "$$p"); \
 		case "$$e" in SKILL.md|README.md|LICENSE|CHANGELOG.md|VERSION|scripts|references|agents|commands|.claude) ;; \
 		*) echo "ERROR: unexpected entry in install: $$e"; bad=1;; esac; \
 	done; test "$$bad" = 0 || { echo "ERROR: install holds entries sync-skill does not own (not deleted)" && exit 1; }; fi
