@@ -6,7 +6,7 @@
     <img alt="Skill Version" src="https://img.shields.io/badge/Skill-v2.72.2-green.svg">
   </a>
   <a href="src/scripts/bootstrap.test.mjs">
-    <img alt="Tests" src="https://img.shields.io/badge/tests-1221%20passing-brightgreen.svg">
+    <img alt="Tests" src="https://img.shields.io/badge/tests-1223%20passing-brightgreen.svg">
   </a>
   <a href="https://www.electiconsulting.com">
     <img alt="Sponsored by Electi Consulting" src="https://img.shields.io/badge/Sponsored%20by-Electi%20Consulting-8B1C34">
@@ -604,7 +604,7 @@ The test suite covers bootstrap operations, state transitions, consolidated file
 node --test src/scripts/*.test.mjs     # every suite; make test runs them through check-test-count
 ```
 
-`node src/scripts/check-test-count.mjs` re-runs the suite and fails if the live passed plus skipped count disagrees with the `TEST_COUNT` file, or if any test is skipped on a platform other than Windows (only the POSIX-only tests may skip, and only there), or if any test is marked todo (a todo test is counted nowhere and would hide a disabled test). It runs as part of `make test` (not `make validate`, which stays suite-free and fast). The README states no per-suite counts; `TEST_COUNT` and the badge are the machine-checked total.
+`node src/scripts/check-test-count.mjs` re-runs the suite and fails if the live passed plus skipped count disagrees with the `TEST_COUNT` file, or if any test is skipped on a platform other than Windows (on Windows about 22 tests skip, in three test files; a guard test keeps that skip off any `describe`), or if any test is marked todo (a todo test is counted nowhere and would hide a disabled test). It runs as part of `make test` (not `make validate`, which stays suite-free and fast). The README states no per-suite counts; `TEST_COUNT` and the badge are the machine-checked total.
 
 </details>
 

@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 import {
   parseTapSummary,
@@ -403,5 +404,70 @@ describe("check-test-count — CLI recursion guard", () => {
     );
     assert.strictEqual(r.status, 1);
     assert.match(r.stderr, /refusing to run recursively/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The win32 skip stays off every describe/suite, repo-wide (the one guard).
+// A skipped describe hides its child tests from every counter, so the Windows
+// passed-plus-skipped count would stop matching TEST_COUNT, and Linux CI cannot see it.
+// The tokens are built by concatenation so this file's own source cannot match them.
+// ---------------------------------------------------------------------------
+
+/**
+ * Line numbers (1-based) of describe/suite openers that carry a win32-conditional skip.
+ * Contract: `source` is a test file's text; returns number[] (empty when clean); never throws.
+ * The opener runs from `describe(` / `suite(` to the callback arrow, at most 3 lines; string
+ * literals are blanked first so a title that merely says the word is not flagged.
+ * @param {string} source
+ * @returns {number[]}
+ */
+function skippedOpenerLines(source) {
+  const lines = source.split("\n");
+  const names = new RegExp("\\bPOS" + "IX(?:_ONLY)?\\b");
+  const platform = "process." + "platform";
+  const bad = [];
+  lines.forEach((line, i) => {
+    if (!/^\s*(?:describe|suite)\(/.test(line)) return;
+    let opener = "";
+    for (let j = i; j < Math.min(i + 3, lines.length) && !opener.includes("=>"); j++) opener += lines[j] + "\n";
+    opener = opener.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
+    if (names.test(opener) || opener.includes(platform)) bad.push(i + 1);
+  });
+  return bad;
+}
+
+describe("the win32 skip stays on single tests, in every test file", () => {
+  it("no describe or suite opener in src/scripts/*.test.mjs carries a win32-conditional skip", () => {
+    const found = [];
+    for (const f of testFiles(repoRoot)) {
+      const bad = skippedOpenerLines(readFileSync(join(repoRoot, f), "utf-8"));
+      if (bad.length) found.push(`${f}:${bad.join(",")}`);
+    }
+    assert.deepEqual(found, [], `win32 skip on a describe/suite opener: ${found.join(" ")}`);
+  });
+
+  it("it can fail: each skip style used in the repo is caught on a describe and on a suite", () => {
+    const styles = [
+      "POS" + "IX_ONLY",
+      "POS" + "IX",
+      '{ skip: process.' + 'platform === "win32" }',
+      '{ skip: process.' + 'platform === "win32" ? "why" : false }',
+    ];
+    for (const opener of ["describe", "suite"]) {
+      for (const style of styles) {
+        assert.deepEqual(skippedOpenerLines(`${opener}("x", ${style}, () => {\n});`), [1], `${opener} ${style}`);
+      }
+    }
+    // an opener split over lines is still caught, at the line it starts on
+    assert.deepEqual(skippedOpenerLines(`ok\n  describe("x",\n    ` + "POS" + `IX,\n    () => {});`), [2]);
+  });
+
+  it("it does not over-fire: a title with the word, a skip on an it/test, and a skip past the arrow are clean", () => {
+    const word = "POS" + "IX";
+    const plat = "process." + "platform";
+    assert.deepEqual(skippedOpenerLines(`describe("${word} shims", () => {});`), []);
+    assert.deepEqual(skippedOpenerLines(`it("x", ${word}, () => {});\ntest("y", { skip: ${plat} === "win32" }, () => {});`), []);
+    assert.deepEqual(skippedOpenerLines(`describe("x", () => {\n  it("y", ${word}, () => {});\n});`), []);
   });
 });
