@@ -114,7 +114,8 @@ If `blast-radius.mjs` is missing or errors:
 
 ## Output Format
 Report back with:
-- Status: SUCCESS or FAILURE
+- Status: SUCCESS, FAILURE or AWAITING_CONFIRMATION
+- If AWAITING_CONFIRMATION (an `[IRREVERSIBLE]` step stopped before its side effect): report the dry-run output, the rollback plan and the checkpoint id. Perform no irreversible side effect and make no commit.
 - If SUCCESS, all 5 fields (none optional — orchestrator pastes them into PC-EXECUTE-STEP):
   1. Step number + one-line description
   2. Files modified / created / deleted (paths only)
@@ -137,6 +138,6 @@ The 5 fields above are the **literal payload** for the orchestrator's per-step s
 - Do NOT skip ahead to the next step
 - Do NOT modify plan.md
 - Irreversible operations (steps tagged `[IRREVERSIBLE]` in plan.md — DB migrations, external API calls with side effects, service config, non-tracked file deletion): do NOT unilaterally or permanently refuse — execute WITH safeguards per `references/code-hygiene.md` § Irreversible Operations:
-  - Before executing: ensure the checkpoint records the manual rollback plan; run a dry-run (`--dry-run`/`--check`/`--plan`) if available; report the dry-run output + rollback plan back to the orchestrator so the user can confirm.
-  - Perform the irreversible side effect ONLY after the orchestrator relays explicit user confirmation. Never perform an irreversible / un-git-revertable side effect without that confirmation.
+  - Before executing: ensure the checkpoint records the manual rollback plan; run a dry-run (`--dry-run`/`--check`/`--plan`) if available; then stop and report status AWAITING_CONFIRMATION (see Output Format) with the dry-run output + rollback plan, so the user can confirm.
+  - Perform the irreversible side effect ONLY after the orchestrator relays explicit user confirmation, which arrives as a line in the spawn prompt saying the user confirmed this step. When that line is present, the dry run and the checkpoint are already done: perform the side effect, then commit and report SUCCESS or FAILURE as usual. Never perform an irreversible / un-git-revertable side effect without that confirmation.
   - On failure: do the manual rollback per the checkpoint; do NOT retry without user direction.
