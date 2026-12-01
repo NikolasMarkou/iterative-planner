@@ -166,7 +166,7 @@ make sync-skill          # Unix/Linux/macOS
 .\build.ps1 sync-skill   # Windows
 ```
 
-It prunes before copying, copies SKILL.md, scripts + modules, references, agents, README/LICENSE/CHANGELOG/VERSION (VERSION is needed at runtime: bootstrap stamps it into new plans), then verifies every synced tree with `diff -rq` and exits 1 on any mismatch. Pruning matters because `cp` cannot remove files deleted from the repo (v2.35.0 removed `xml.mjs` / `changelog.mjs`, and a copy-only sync would have left both live).
+It prunes before copying, copies SKILL.md, scripts + modules, references, agents, README/LICENSE/CHANGELOG/VERSION (VERSION is needed at runtime: bootstrap stamps it into new plans), then verifies every synced tree and exits 1 on any mismatch (`make sync-skill` runs `diff -rq` over whole trees, so a stray file or subdirectory fails it; `.\build.ps1 sync-skill` compares only `.mjs`, `.json` and `.md` names per tree, so a stray file of another extension or a subdirectory is not flagged there). Pruning matters because `cp` cannot remove files deleted from the repo (v2.35.0 removed `xml.mjs` / `changelog.mjs`, and a copy-only sync would have left both live).
 
 - The skill's own install dirs (`~/.claude/skills/iterative-planner/{scripts,scripts/modules,references,agents}`) are wholly owned and glob-pruned.
 - The shared `~/.claude/agents/` is pruned only of this skill's own `ip-*.md` files; never glob-delete there, since other skills' agents live in it. The shared `~/.claude/commands/` gets `src/commands/ip-dashboard.md` copied in and only that file pruned.

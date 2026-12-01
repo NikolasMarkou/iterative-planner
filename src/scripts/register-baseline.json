@@ -1,6 +1,6 @@
 {
   "CLAUDE.md": {
-    "ceiling": 7.98,
+    "ceiling": 7.9,
     "markers": 30
   },
   "README.md": {
@@ -8,7 +8,7 @@
     "markers": 44
   },
   "src/SKILL.md": {
-    "ceiling": 5.23,
+    "ceiling": 5.22,
     "markers": 38
   },
   "src/agents/ip-archivist.md": {
