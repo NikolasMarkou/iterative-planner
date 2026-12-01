@@ -6,7 +6,7 @@ description: >
   Use when the orchestrator needs a plan written or revised.
 tools: Read, Write, Edit, Grep, Glob
 disallowedTools: Bash, Agent
-model: inherit
+model: opus
 color: green
 ---
 
