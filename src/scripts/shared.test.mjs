@@ -23,6 +23,7 @@ import {
   blankCompressedSummaryBlock,
   stripHtmlComments,
   proseOnly,
+  tagLines,
   VERSION_RE,
   htmlCommentSpans,
   blockCommentSpans,
@@ -1246,6 +1247,35 @@ test("proseOnly blanks fenced blocks and HTML comments, keeps line count and ord
   assert.ok(!out.includes("fenced") && !out.includes("hidden") && !out.includes("more"));
   assert.equal(proseOnly(""), "");
   assert.equal(proseOnly(undefined), "");
+});
+
+// tagLines shares maskLiteralRegions' fence grammar: a fence closes only on the same character
+// with at least the opener's length; any other fence-looking line inside is content.
+const BT3 = "`".repeat(3);
+const BT4 = "`".repeat(4);
+
+test("tagLines: a 4-backtick fence around a 3-backtick snippet stays fenced to its own closer", () => {
+  const lines = tagLines(["a", BT4, BT3 + "js", "x", BT3, BT4, "after"].join("\n"));
+  assert.deepEqual(
+    lines.map((l) => l.fenced),
+    [false, true, true, true, true, true, false],
+  );
+});
+
+test("tagLines: a tilde fence around a backtick fence line stays fenced", () => {
+  const lines = tagLines(["a", "~~~", BT3, "x", BT3, "~~~", "after"].join("\n"));
+  assert.deepEqual(
+    lines.map((l) => l.fenced),
+    [false, true, true, true, true, true, false],
+  );
+});
+
+test("tagLines: an unterminated fence still runs to end of file", () => {
+  const lines = tagLines(["a", BT3, "b", "c"].join("\n"));
+  assert.deepEqual(
+    lines.map((l) => l.fenced),
+    [false, true, true, true],
+  );
 });
 
 test("VERSION_RE accepts exactly X.Y.Z", () => {

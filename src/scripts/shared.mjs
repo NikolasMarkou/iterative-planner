@@ -34,18 +34,36 @@ export function isMain(importMetaUrl, argv1 = process.argv[1]) {
 }
 
 /**
+ * Fence opener/closer parse, shared by `tagLines` and `maskLiteralRegions` (one fence grammar).
+ * Contract: line string in; `{ char, len }` for a line whose first non-space run is 3+ backticks
+ * or 3+ tildes, else null. Never throws; module-private.
+ */
+function fenceMark(line) {
+  const indent = line.length - line.trimStart().length;
+  const m = /^(`{3,}|~{3,})/.exec(line.slice(indent));
+  return m ? { char: m[1][0], len: m[1].length } : null;
+}
+
+/**
  * Split `text` into lines tagged with fenced-code membership (1-based numbers).
  * Contract: returns [{ no, text, fenced }]; `fenced` is true for the fence delimiter lines
- * themselves and everything between them. A fence opened and never closed runs to EOF.
+ * themselves and everything between them. A fence closes only on a line of the same character
+ * and at least the opener's length (same rule as `maskLiteralRegions`); any other fence-looking
+ * line inside is content. A fence opened and never closed runs to EOF (deliberate, unlike
+ * `maskLiteralRegions`, which masks nothing: this one fails loud by hiding too much prose).
  * Never throws (falsy text yields one empty line). Single definition: check-agent-wiring
  * re-exports it and `proseOnly` below builds on it.
  */
 export function tagLines(text) {
-  let fenced = false;
+  let open = null;
   return (text || "").split("\n").map((t, i) => {
-    const isFence = /^\s*(```|~~~)/.test(t);
-    if (isFence) fenced = !fenced;
-    return { no: i + 1, text: t, fenced: isFence || fenced };
+    const mark = fenceMark(t);
+    if (!open) {
+      if (mark) open = mark;
+      return { no: i + 1, text: t, fenced: mark !== null };
+    }
+    if (mark && mark.char === open.char && mark.len >= open.len) open = null;
+    return { no: i + 1, text: t, fenced: true };
   });
 }
 
@@ -221,11 +239,6 @@ function maskLiteralRegions(content) {
     let n = 0;
     while (n < l.length && l[n] === " ") n += 1;
     return n;
-  };
-  const fenceMark = (line) => {
-    const indent = line.length - line.trimStart().length;
-    const m = /^(`{3,}|~{3,})/.exec(line.slice(indent));
-    return m ? { char: m[1][0], len: m[1].length } : null;
   };
 
   // Pass 1 — fenced blocks. The closer is located BEFORE committing to the fence, so
