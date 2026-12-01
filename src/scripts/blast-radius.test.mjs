@@ -52,7 +52,9 @@ function makeNonGitDir() {
 //   - the optional `git` shim makes ONLY `git grep` fail with status 128 (a genuine
 //     git error — verified live: not-a-repo and bad-regex both exit 128, while a
 //     legitimate zero-match exits 1), passing every other git subcommand through.
-// POSIX-only (sh shebang + exec bit), hence the win32 skip on the suite below.
+// POSIX-only (sh shebang + exec bit), hence the win32 skip on the tests that use a shim.
+// POSIX_ONLY is passed to each `it`, never to a `describe`: a skipped describe hides its
+// child tests from every counter, so the Windows pass+skipped count would stop matching TEST_COUNT.
 const POSIX_ONLY = { skip: process.platform === "win32" ? "POSIX sh shims" : false };
 
 function which(cmd) {
@@ -928,5 +930,20 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
       writeFileSync(join(repo, "test", "other.test.js"), "import { a } from '../a.js';\n");
       assert.equal(JSON.parse(run(repo, "a.js", "--json").stdout).signals.tests.hit, true);
     } finally { removeTempDir(repo); }
+  });
+});
+
+describe("blast-radius.mjs - the win32 skip stays on single tests", () => {
+  it("no describe opener (up to its callback arrow) names the skip option", () => {
+    const lines = readFileSync(import.meta.filename, "utf-8").split("\n");
+    const bad = [];
+    lines.forEach((line, i) => {
+      if (!/^\s*describe\(/.test(line)) return;
+      // The opener runs from `describe(` to the callback arrow, at most 3 lines.
+      let opener = "";
+      for (let j = i; j < Math.min(i + 3, lines.length) && !opener.includes("=>"); j++) opener += lines[j] + "\n";
+      if (opener.includes("POSIX" + "_ONLY")) bad.push(i + 1);
+    });
+    assert.deepEqual(bad, [], `skip option on a describe at line(s) ${bad.join(", ")}`);
   });
 });
