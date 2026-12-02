@@ -89,19 +89,20 @@ Floor (always render): Goal, Steps, the plan.md path, the prompt. **Never trunca
 
 **Dispatch**
 0. Emit rules: `node <skill-path>/scripts/emit-state.mjs --state plan` and follow its output.
-0.5. **Compression gate** (v2.18.0+, instrumented v2.18.2+): Before reading decisions.md for PLAN work (changelog.md is compressed here but NOT read during PLAN — Lifecycle Matrix marks it `W*`, not `R`) and before spawning ip-plan-writer, invoke the intra-plan compression helpers exported from `bootstrap.mjs` (see `references/file-formats.md` § Intra-plan compression for the full spec; `bootstrap.mjs` guards its CLI dispatch behind an `isEntryPoint` check so a dynamic `import()` of the module does not execute the CLI).
+0.5. **Compression gate** (v2.18.0+, instrumented v2.18.2+): Before reading decisions.md for PLAN work (changelog.md is compressed here but NOT read during PLAN — Lifecycle Matrix marks it `W*`, not `R`) and before spawning ip-plan-writer, run the intra-plan compression through the `compress` subcommand of `bootstrap.mjs` (see `references/file-formats.md` § Intra-plan compression for the full spec). The subcommand acts on the active plan, so it takes no path and no other argument.
 
-   **NOTE**: the dispatch CAPTURES STDOUT JSON and appends a `- Compression: …` line to `{plan-dir}/state.md` Transition History. Pre-v2.18.2 the dispatch was failure-silent (no `.catch()`, no exit-code check, helpers return `{reason: "missing"}` on bad paths) — successes AND errors were invisible. Now both are observable.
+   **NOTE**: the dispatch CAPTURES STDOUT JSON and appends a `- Compression: …` line to `{plan-dir}/state.md` Transition History. Pre-v2.18.2 the dispatch was failure-silent (no error output, no exit-code check, helpers return `{reason: "missing"}` on bad paths) — successes AND errors were invisible. Now both are observable.
 
    ```bash
-   COMPRESS_OUT=$(node -e "import('<skill-path>/scripts/bootstrap.mjs').then(m => Promise.all([m.maybeCompressDecisions('<plan-dir>'), m.maybeCompressChangelog('<plan-dir>')])).then(r => console.log(JSON.stringify({decisions: r[0], changelog: r[1]}))).catch(e => console.log(JSON.stringify({error: e.message})))")
+   COMPRESS_OUT=$(node <skill-path>/scripts/bootstrap.mjs compress)
    # Append observability line to state.md Transition History before PLAN proceeds.
    # Example output line: '- Compression: {decisions: under-threshold, changelog: compressed (218→127, elided=2)}'
    ```
 
    - Both helpers are idempotent — calling them on a small file is a no-op.
+   - The subcommand prints one JSON line, `{decisions, changelog}` on success. On failure it prints `{error: <msg>}` and exits 1. Either way, put what it printed into the `- Compression:` line and go on with PLAN.
    - Thresholds: `decisions.md` > 300 lines, `changelog.md` > 200 lines (defaults; tunable via opts).
-   - Failure-tolerant: if compression throws for any reason (corrupted file, unexpected schema, missing module), the `.catch` emits `{error: <msg>}` and CONTINUES — never block PLAN on a compression failure. Raw entries remain readable below the marker even if the summary block is malformed. The error string lands in the state.md observability line.
+   - Failure-tolerant: if compression fails for any reason (corrupted file, unexpected schema, no active plan), the error line is recorded and PLAN CONTINUES — never block PLAN on a compression failure. Raw entries remain readable below the marker even if the summary block is malformed. The error string lands in the state.md observability line.
    - First PLAN of a new plan: files are empty, both helpers no-op silently (visible as `{decisions: missing, changelog: missing}` in the log line — not an error).
 1. Read findings.md (index) + all findings/*, decisions.md, plans/LESSONS.md, plans/DECISIONS.md (limit: 600), plans/SYSTEM.md
 2. Spawn ip-plan-writer with goal + findings summary

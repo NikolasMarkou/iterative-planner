@@ -393,6 +393,7 @@ node <skill-path>/scripts/bootstrap.mjs list                 # show all plan dir
 node <skill-path>/scripts/bootstrap.mjs banner               # print version + credit banner (no active plan needed)
 node <skill-path>/scripts/bootstrap.mjs retire <plan-id>     # mark a removed plan's DECISION anchors [STALE], drop its dir
 node <skill-path>/scripts/bootstrap.mjs reset-attempts       # clear active plan's Fix Attempts (unjam stale leash counter)
+node <skill-path>/scripts/bootstrap.mjs compress             # compress the active plan's decisions.md and changelog.md (PLAN gate)
 node <skill-path>/scripts/validate-plan.mjs                  # validate active plan compliance
 ```
 

@@ -1,14 +1,14 @@
 {
   "CLAUDE.md": {
-    "ceiling": 7.89,
+    "ceiling": 7.87,
     "markers": 30
   },
   "README.md": {
-    "ceiling": 5.45,
+    "ceiling": 5.44,
     "markers": 44
   },
   "src/SKILL.md": {
-    "ceiling": 5.22,
+    "ceiling": 5.21,
     "markers": 38
   },
   "src/agents/ip-archivist.md": {
@@ -28,7 +28,7 @@
     "markers": 0
   },
   "src/agents/ip-orchestrator.md": {
-    "ceiling": 8.78,
+    "ceiling": 8.74,
     "markers": 46
   },
   "src/agents/ip-plan-writer.md": {
@@ -68,7 +68,7 @@
     "markers": 11
   },
   "src/references/file-formats.md": {
-    "ceiling": 6.63,
+    "ceiling": 6.62,
     "markers": 82
   },
   "src/references/planning-rigor.md": {
@@ -96,7 +96,7 @@
     "markers": 4
   },
   "src/scripts/modules/state-plan.md": {
-    "ceiling": 1.38,
+    "ceiling": 1.37,
     "markers": 1
   },
   "src/scripts/modules/state-reflect.md": {

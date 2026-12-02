@@ -60,6 +60,7 @@ node <skill-path>/scripts/bootstrap.mjs new [--force] "goal" # --force closes th
 node <skill-path>/scripts/bootstrap.mjs resume | status | close | list | banner
 node <skill-path>/scripts/bootstrap.mjs retire <plan-id>     # mark a removed plan's DECISION anchors [STALE], drop its dir
 node <skill-path>/scripts/bootstrap.mjs reset-attempts       # clear the active plan's Fix Attempts
+node <skill-path>/scripts/bootstrap.mjs compress             # compress the active plan's decisions.md and changelog.md
 ```
 
 `new` creates the plan directory (UTC, colon-free id), all plan files, and the `plans/.current_plan` pointer. It also creates `plans/FINDINGS.md`, `DECISIONS.md`, `LESSONS.md`, `SYSTEM.md` (system atlas, max 300 lines, rewritten by ip-archivist at CLOSE) and `INDEX.md` if missing. It refuses if a plan is already active.

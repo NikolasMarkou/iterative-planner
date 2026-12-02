@@ -74,7 +74,7 @@ function resolveSkillVersion() {
 
 // Attribution banner shown on the human-facing CLI "load-up" moments (`new`, `resume`).
 // Pure string return (no console.log) so it stays unit-testable and side-effect-free, and
-// so the credit renders only where the caller logs it — never on an `import()` of this module.
+// so the credit renders only where the caller logs it — never when another script loads this module as a library.
 // Shared by cmdNewInner + cmdResume (≥2 call sites, earned abstraction).
 // Two leading spaces match the sibling `  Pointer:`/`  Goal:` banner indentation.
 // Second line is a dashboard discoverability hint: text only. The script path is built with

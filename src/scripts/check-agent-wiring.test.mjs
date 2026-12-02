@@ -177,8 +177,9 @@ test("(a) flags do not break the passing <skill-path> form (no new false positiv
 });
 
 test("(a) the option run does NOT swallow ordinary prose (over-fire guard)", () => {
-  // Forms taken from real shipped prose, not invented: ip-orchestrator.md's
-  // `node -e "import(...)"` snippet, and module-reference sentences.
+  // Forms modelled on the snippet shipped before 2.72.3 (ip-orchestrator.md's
+  // `node -e "import(...)"` line, since replaced by `bootstrap.mjs compress`),
+  // and on module-reference sentences.
   const shipped =
     'COMPRESS_OUT=$(node -e "import(\'<skill-path>/scripts/bootstrap.mjs\').then(m => m.x())")';
   assert.deepEqual(scanScriptPaths("a.md", shipped), []);
