@@ -80,43 +80,36 @@ Reach for it when the task is big enough that "what did I already try?" is a que
 
 ## Get Started in 60 Seconds
 
-**Requires**: Node.js 18+ (for the bootstrap and validator scripts). No npm install, no runtime dependencies — the scripts are plain ESM on Node builtins. Running the test suite (contributors) needs Node.js 20.11+, because the test files use `import.meta.dirname`; CI runs Node 20, 22 and 24. The scripts avoid newer syntax and are meant to run on 18, but nothing below 20 is tested.
+One command puts the planner, its sub-agents and the `/ip-dashboard` command in place. Pick a route below; the first is the short one.
 
-### Option 1 — Zip package (recommended)
+**Requires**: Node.js 18+ (for the bootstrap and validator scripts). No npm install, no runtime dependencies — the scripts are plain ESM on Node builtins. The tests run on Node 20, 22 and 24; the exact test-suite requirement is under Contributing.
 
-Download the latest zip from [Releases](https://github.com/NikolasMarkou/iterative-planner/releases) and unzip into your local skills directory:
-
-```bash
-unzip iterative-planner-v*.zip -d ~/.claude/skills/
-```
-
-The unzipped skill already contains the sub-agent definitions at `~/.claude/skills/iterative-planner/agents/*.md`. To enable parallel agent dispatch (explorers in parallel, a dedicated verifier, an adversarial reviewer), copy them into Claude Code's shared agents directory:
-
-```bash
-mkdir -p ~/.claude/agents
-cp ~/.claude/skills/iterative-planner/agents/*.md ~/.claude/agents/
-```
-
-To get the `/ip-dashboard` slash command, copy it into Claude Code's commands directory too:
-
-```bash
-mkdir -p ~/.claude/commands
-cp ~/.claude/skills/iterative-planner/commands/ip-dashboard.md ~/.claude/commands/
-```
-
-The skill works without these steps too — sub-agents and the slash command are optional extras, not requirements.
-
-### Option 2 — Single-file skill
-
-Download `iterative-planner-combined.md` from [Releases](https://github.com/NikolasMarkou/iterative-planner/releases) and add it to Claude Code's Custom Instructions (Settings → Custom Instructions).
-
-> The single-file version does not include `bootstrap.mjs` or the sub-agent definitions (`src/agents/*.md`) — no agent files ship with this option at all. The combined file runs in SKILL.md's single-thread monolithic-fallback mode. Plan directories must be created manually. The combined file has no `/ip-dashboard` slash command either; only the terminal command in the Dashboard section applies. For full bootstrap and sub-agent support, use the zip package.
-
-### Option 3 — Clone and install
+### Option 1 — Clone and install (recommended)
 
 ```bash
 git clone https://github.com/NikolasMarkou/iterative-planner.git
 cd iterative-planner
+make sync-skill          # Unix/Linux/macOS
+.\build.ps1 sync-skill   # Windows (PowerShell 7)
+```
+
+That single command installs the skill into `~/.claude/skills/iterative-planner`, the sub-agents into `~/.claude/agents` and the `/ip-dashboard` command into `~/.claude/commands`. It writes only under `~/.claude`, so it needs `HOME` set (it refuses to run when `HOME` is empty). It prunes before copying, so files deleted upstream actually disappear from the install. The same command updates an existing from-source install: `git pull`, then run it again.
+
+How does it check its own work, and what if the install folder is a git checkout? The details are folded away:
+
+<details>
+<summary><strong>How sync-skill verifies the install, and the git-checkout case</strong></summary>
+
+After copying, it verifies the result: `make sync-skill` runs `diff -rq` over whole trees, while `.\build.ps1 sync-skill` compares the names and SHA256 contents of the `.mjs`, `.json` and `.md` files per tree, so a stray file of another type or a subdirectory is not flagged there. If the install folder is itself a git checkout (it has a `.git`), sync-skill skips the prune and the folder check, prints a warning, and only overwrites files; delete that folder and sync again for a plain install.
+
+</details>
+
+Prefer to copy by hand for a first install? Build the package and copy it, then add the optional extras yourself:
+
+<details>
+<summary><strong>Manual copy from a build (no sync)</strong></summary>
+
+```bash
 make build
 cp -r build/iterative-planner ~/.claude/skills/
 ```
@@ -137,20 +130,57 @@ cp src/commands/ip-dashboard.md ~/.claude/commands/
 
 The skill works without these steps too — sub-agents and the slash command are optional extras, not requirements.
 
-`cp -r` above is fine for a first install, but it only ever adds files — it can't remove one that was deleted upstream, so re-running it after a `git pull` leaves orphans behind. To update an existing from-source install, `git pull` then run the sync target instead:
+`cp -r` above is fine for a first install, but it only ever adds files — it can't remove one that was deleted upstream, so re-running it after a `git pull` leaves orphans behind. To update an existing from-source install, `git pull` then run the sync command from the top of this option instead.
+
+</details>
+
+### Option 2 — Zip package (no make needed)
+
+Download the latest zip from [Releases](https://github.com/NikolasMarkou/iterative-planner/releases) and unzip into your local skills directory:
 
 ```bash
-make sync-skill          # Unix/Linux/macOS
-.\build.ps1 sync-skill   # Windows
+unzip iterative-planner-v*.zip -d ~/.claude/skills/
 ```
 
-This prunes before copying, so deleted files actually disappear from the install, then verifies the result: `make sync-skill` runs `diff -rq` over whole trees, while `.\build.ps1 sync-skill` compares the names and SHA256 contents of the `.mjs`, `.json` and `.md` files per tree, so a stray file of another type or a subdirectory is not flagged there. If the install folder is itself a git checkout (it has a `.git`), sync-skill skips the prune and the folder check, prints a warning, and only overwrites files; delete that folder and sync again for a plain install.
+The skill works without further steps — sub-agents and the slash command are optional extras, not requirements. If you want them, two short copy blocks add them:
+
+<details>
+<summary><strong>Optional extras: sub-agents and the /ip-dashboard command</strong></summary>
+
+The unzipped skill already contains the sub-agent definitions at `~/.claude/skills/iterative-planner/agents/*.md`. To enable parallel agent dispatch (explorers in parallel, a dedicated verifier, an adversarial reviewer), copy them into Claude Code's shared agents directory:
+
+```bash
+mkdir -p ~/.claude/agents
+cp ~/.claude/skills/iterative-planner/agents/*.md ~/.claude/agents/
+```
+
+To get the `/ip-dashboard` slash command, copy it into Claude Code's commands directory too:
+
+```bash
+mkdir -p ~/.claude/commands
+cp ~/.claude/skills/iterative-planner/commands/ip-dashboard.md ~/.claude/commands/
+```
+
+</details>
+
+### Option 3 — Single-file skill (fallback)
+
+A fallback for when you can only paste text: this version has no scripts, no sub-agents and no slash command.
+
+<details>
+<summary><strong>Fallback: paste the single file into Custom Instructions</strong></summary>
+
+Download `iterative-planner-combined.md` from [Releases](https://github.com/NikolasMarkou/iterative-planner/releases) and add it to Claude Code's Custom Instructions (Settings → Custom Instructions).
+
+> The single-file version does not include `bootstrap.mjs` or the sub-agent definitions (`src/agents/*.md`) — no agent files ship with this option at all. The combined file runs in SKILL.md's single-thread monolithic-fallback mode. Plan directories must be created manually. The combined file has no `/ip-dashboard` slash command either; only the terminal command in the Dashboard section applies. For full bootstrap and sub-agent support, use the zip package.
+
+</details>
 
 ### First run
 
 In any project directory, give Claude a complex task or just say **"plan this"**. Claude runs `bootstrap.mjs new "<your goal>"`, drops into EXPLORE, and walks the cycle.
 
-A new release does not retroactively update an already-installed skill — re-run the relevant install step to pick up a new version: re-download and unzip for Option 1, re-download for Option 2, or `git pull` + `make sync-skill` for Option 3.
+A new release does not retroactively update an already-installed skill — re-run the relevant install step to pick up a new version: `git pull` + `make sync-skill` for Option 1, re-download and unzip for Option 2, or re-download for Option 3.
 
 ---
 
@@ -480,7 +510,7 @@ The validator cannot inspect chat content — it surfaces metadata signals only.
 
 ## Dashboard
 
-Inside Claude Code, in any project that uses the planner, type `/ip-dashboard`. It starts the dashboard as a background task, opens it in your browser, and keeps it current while a plan runs. Stop the background task to stop it. `make sync-skill` installs the command to `~/.claude/commands/`; the zip and clone installs need the copy step shown under Get Started in 60 Seconds. The planner's banner names `/ip-dashboard` only when that command file is installed, and otherwise shows just the terminal command.
+Inside Claude Code, in any project that uses the planner, type `/ip-dashboard`. It starts the dashboard as a background task, opens it in your browser, and keeps it current while a plan runs. Stop the background task to stop it. `make sync-skill` installs the command to `~/.claude/commands/`; the zip install and the manual build copy need the copy step shown under Get Started in 60 Seconds. The planner's banner names `/ip-dashboard` only when that command file is installed, and otherwise shows just the terminal command.
 
 From a plain terminal, run `node <skill-path>/scripts/dashboard.mjs --open` (add `--watch` to keep it current).
 
@@ -601,6 +631,8 @@ The test suite covers bootstrap operations, state transitions, consolidated file
 
 <details>
 <summary><strong>Running the tests (and the per-suite breakdown)</strong></summary>
+
+Running the test suite (contributors) needs Node.js 20.11+, because the test files use `import.meta.dirname`; CI runs Node 20, 22 and 24. The scripts avoid newer syntax and are meant to run on 18, but nothing below 20 is tested.
 
 ```bash
 node --test src/scripts/*.test.mjs     # every suite; make test runs them through check-test-count
