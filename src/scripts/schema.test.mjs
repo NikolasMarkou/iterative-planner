@@ -258,6 +258,15 @@ test("op: every shape the OP regex rejected is still rejected", () => {
   rejects("op", "", "empty");
 });
 
+test("op: a closing paren inside a REVERT or RENAME file name is allowed, an empty or unclosed one is not", () => {
+  accepts("op", "REVERT(app/(auth)/page.tsx)");
+  accepts("op", "REVERT(src/foo(1).js)");
+  accepts("op", "RENAME(app/b/x.js→app/(a)/x.js)");
+  rejects("op", "REVERT()", "REVERT with an empty file");
+  rejects("op", "RENAME(a→)", "RENAME with an empty target");
+  rejects("op", "REVERT(x", "REVERT with no closing paren");
+});
+
 // --- field 6: radius (former RADIUS regex) ----------------------------------
 
 test("radius: all four tiers pass, including a negative score and UNKNOWN(reason)", () => {

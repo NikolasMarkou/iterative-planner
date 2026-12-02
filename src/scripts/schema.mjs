@@ -90,7 +90,7 @@ export const STEP_RE = /^iter-\d+\/step-\d+(?:\.\d+)?$/;
 /** Short-or-full lowercase hex hash, or the literal `uncommitted` (former COMMIT regex). */
 export const COMMIT_RE = /^([0-9a-f]{7,40}|uncommitted)$/;
 /** Op + LOC (former OP regex). */
-export const OP_RE = /^(CREATE\(\+\d+\)|EDIT\(\+\d+,-\d+\)|DELETE\(-\d+\)|RENAME\([^→]+→[^)]+\)|REVERT\([^)]+\))$/;
+export const OP_RE = /^(CREATE\(\+\d+\)|EDIT\(\+\d+,-\d+\)|DELETE\(-\d+\)|RENAME\([^→]+→.+\)|REVERT\(.+\))$/;
 /**
  * Radius (former RADIUS regex). The outer group is load-bearing: without it `^` anchors only the
  * first alternative and `$` only the last, so `radius:LOW(2)trailing` would pass.
