@@ -315,11 +315,12 @@ Everything the agent knows about a task lives in one directory. Peek inside and 
 ```
 plans/
 ├── .current_plan                  # active plan directory name
-├── FINDINGS.md                    # consolidated findings, newest first, sliding window of 4 plans
-├── DECISIONS.md                   # consolidated decisions, newest first, sliding window of 4 plans
+├── FINDINGS.md                    # consolidated findings, newest first, sliding window of 25 plans
+├── DECISIONS.md                   # consolidated decisions, newest first, sliding window of 25 plans
 ├── LESSONS.md                     # cross-plan institutional memory (max 200 lines, rewritten on close)
 ├── SYSTEM.md                      # system atlas, domain-neutral map (max 300 lines, rewritten on close)
 ├── INDEX.md                       # topic-to-directory mapping (survives sliding-window trim)
+├── ANCHORS.md                     # committed append-only manifest, one line per anchored decision; the one tracked path under plans/
 └── plan-2026-05-07T091743-a3f1b2c9/
     ├── state.md                   # current state, iteration, step, change manifest, transition log
     ├── plan.md                    # the living plan (rewritten each iteration)
@@ -397,7 +398,7 @@ node <skill-path>/scripts/bootstrap.mjs compress             # compress the acti
 node <skill-path>/scripts/validate-plan.mjs                  # validate active plan compliance
 ```
 
-- **`new`** creates the plan directory, writes the `.current_plan` pointer, ensures cross-plan files exist (`FINDINGS.md`, `DECISIONS.md`, `LESSONS.md`, `SYSTEM.md`, `INDEX.md`), adds `plans/` to `.gitignore`, and drops the agent into EXPLORE. Refuses if an active plan already exists — use `resume` to continue, `close` to end it, or `new --force` to close-and-replace. The bare form `node bootstrap.mjs "goal"` is a backward-compatible alias for `new "goal"`.
+- **`new`** creates the plan directory, writes the `.current_plan` pointer, ensures cross-plan files exist (`FINDINGS.md`, `DECISIONS.md`, `LESSONS.md`, `SYSTEM.md`, `INDEX.md`, `ANCHORS.md`), adds `plans/*` to `.gitignore` with a `!plans/ANCHORS.md` exception, and drops the agent into EXPLORE. Refuses if an active plan already exists — use `resume` to continue, `close` to end it, or `new --force` to close-and-replace. The bare form `node bootstrap.mjs "goal"` is a backward-compatible alias for `new "goal"`.
 - **`close`** merges per-plan findings and decisions into the consolidated files (newest first), appends to `INDEX.md`, snapshots `LESSONS.md` to the plan directory, removes the pointer, and preserves the plan directory for reference.
 - **`resume`** reads `state.md`, `plan.md`, `progress.md`, and `decisions.md` and prints the re-entry summary. **`status`** prints a one-line summary; **`list`** shows all plan directories with state and goal.
 
@@ -414,9 +415,11 @@ When `close` merges per-plan files into `plans/FINDINGS.md` and `plans/DECISIONS
 
 ## Sub-Agent Architecture
 
-The orchestrator coordinates eight specialized agents. Sub-agents cannot spawn other sub-agents — the orchestrator is the sole coordinator. And the whole layer is **optional**: if the agent definitions are not installed under `~/.claude/agents/`, the monolithic skill drives the same state machine in a single thread.
+The orchestrator coordinates seven specialized agents. Sub-agents cannot spawn other sub-agents — the orchestrator is the sole coordinator. And the whole layer is **optional**: if the agent definitions are not installed under `~/.claude/agents/`, the monolithic skill drives the same state machine in a single thread.
 
 When the skill activates with the definitions present, the conversation assumes the orchestrator role **in-thread** — it reads `agents/ip-orchestrator.md` and adopts it, rather than spawning a separate orchestrator. See [`src/SKILL.md`](src/SKILL.md) "Orchestrator Role Assumption."
+
+When the orchestrator starts a sub agent, it prints one line with that agent's UTC start time and records the same line in `state.md`.
 
 <details>
 <summary><strong>The eight agents: roles, tools, models</strong></summary>
@@ -462,7 +465,7 @@ Canonical definitions live in [`src/references/file-formats.md`](src/references/
 
 ## Validator
 
-`src/scripts/validate-plan.mjs` is a read-only protocol-compliance check. It runs automatically during REFLECT and can be run by hand any time. Exit 0 = pass, exit 1 = errors; warnings are non-blocking. A separate `--pre-step` mode runs before each EXECUTE step and HARD-blocks (exit 2) on a leash-cap, wrong-state, iteration-cap, or no-plan condition — the mechanism that turns the autonomy leash from advice into enforcement.
+`src/scripts/validate-plan.mjs` is a read-only protocol-compliance check. It runs automatically during REFLECT and can be run by hand any time. Exit 0 = pass, exit 1 = errors; warnings are non-blocking. A separate `--pre-step` mode runs before each EXECUTE step and HARD-blocks (exit 2) on a leash-cap, wrong-state, iteration-cap, round-cap (18 rounds of execution and review), or no-plan condition — the mechanism that turns the autonomy leash from advice into enforcement.
 
 <details>
 <summary><strong>Everything the validator checks</strong></summary>
@@ -477,7 +480,7 @@ The validator cannot inspect chat content — it surfaces metadata signals only.
 
 ## Dashboard
 
-Inside Claude Code, in any project that uses the planner, type `/ip-dashboard`. It starts the dashboard as a background task, opens it in your browser, and keeps it current while a plan runs. Stop the background task to stop it. `make sync-skill` installs the command to `~/.claude/commands/`; the zip and clone installs need the copy step shown under Installation. The planner's banner names `/ip-dashboard` only when that command file is installed, and otherwise shows just the terminal command.
+Inside Claude Code, in any project that uses the planner, type `/ip-dashboard`. It starts the dashboard as a background task, opens it in your browser, and keeps it current while a plan runs. Stop the background task to stop it. `make sync-skill` installs the command to `~/.claude/commands/`; the zip and clone installs need the copy step shown under Get Started in 60 Seconds. The planner's banner names `/ip-dashboard` only when that command file is installed, and otherwise shows just the terminal command.
 
 From a plain terminal, run `node <skill-path>/scripts/dashboard.mjs --open` (add `--watch` to keep it current).
 
@@ -516,7 +519,7 @@ The log format belongs to Claude Code and is not a published interface. If it is
 
 </details>
 
-## Session title hint
+### Session title hint
 
 Optional. A small hook script, `src/scripts/session-title.mjs`, sets the Claude Code session title to `<project> · <STATE> · <goal>` (for example `my-app · EXECUTE · Migrate the auth layer`), so a session list shows what the project's active plan is doing. The state comes from the active plan's `state.md` and the goal from its `plan.md`, cut to 50 characters. It runs on two hook events, `SessionStart` (startup, resume and fork) and `UserPromptSubmit`, and it only reads: it writes no file, starts no process and uses no network. If anything goes wrong, or there is no active plan, it prints nothing.
 
@@ -539,8 +542,6 @@ Tested only with piped sample hook input, not in a live Claude Code session. To 
 1. Paste the snippet from `--print-settings` into `~/.claude/settings.json`.
 2. Start a new session in a project that has an active plan.
 3. Look at the session title (`/status`; whether it also shows in a terminal tab is not verified); it should read `<project> · <STATE> · <goal>`. Then run `/rename something`, send a prompt, and see whether your name survives.
-
-When the orchestrator starts a sub agent, it prints one line with that agent's UTC start time and records the same line in `state.md`.
 
 ---
 
@@ -627,6 +628,7 @@ node --test src/scripts/*.test.mjs     # every suite; make test runs them throug
 .\build.ps1 test             # run tests (lint + round-trip)
 .\build.ps1 clean            # remove build artifacts
 .\build.ps1 list             # show package contents
+.\build.ps1 sync-skill       # opt-in: deploy repo source to the installed skill (writes to $HOME)
 .\build.ps1 help             # show available commands
 
 # Unix / Linux / macOS
@@ -640,6 +642,7 @@ make lint
 make test
 make clean
 make list
+make sync-skill              # opt-in: deploy repo source to the installed skill (writes to $HOME)
 make help
 ```
 
@@ -673,8 +676,12 @@ iterative-planner/
 ├── CHANGELOG.md                    # version history
 ├── LICENSE                         # Apache License 2.0
 ├── VERSION                         # single source of truth for version number
+├── TEST_COUNT                      # live passed plus skipped test total, checked by make test
 ├── Makefile                        # Unix/Linux/macOS build
 ├── build.ps1                       # Windows PowerShell build
+├── .github/
+│   └── workflows/
+│       └── ci.yml                  # CI runs make validate and make test
 └── src/
     ├── SKILL.md                    # core protocol — the complete skill specification
     ├── commands/

@@ -156,7 +156,7 @@ When code is reverted but the anchor cannot be removed in the same pass (e.g. du
 
 ## Expiration Handling
 
-Anchors are permanent in code. Backing context lives in per-plan `decisions.md` + consolidated `plans/DECISIONS.md` (sliding-window trimmed to 4 plans), and — for anchored decisions of closed plans — in the committed `plans/ANCHORS.md` manifest. Plan-qualified anchors close the historical orphan gap.
+Anchors are permanent in code. Backing context lives in per-plan `decisions.md` + consolidated `plans/DECISIONS.md` (sliding-window trimmed to 25 plans), and — for anchored decisions of closed plans — in the committed `plans/ANCHORS.md` manifest. Plan-qualified anchors close the historical orphan gap.
 
 Resolver order:
 
