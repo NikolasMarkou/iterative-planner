@@ -11,7 +11,7 @@ Single source of truth for "where am I?"
 # Current State: EXECUTE
 *Skill: iterative-planner vX.Y.Z*
 ## Iteration: 3
-## Current Plan Step: 2 of 5
+## Current Plan Step: 2
 ## Pre-Step Checklist (reset before each EXECUTE step)
 - [x] Re-read state.md (this file)
 - [x] Re-read plan.md
@@ -183,6 +183,8 @@ All entry types accept `Anchor-Refs` as optional. For PIVOT entries that are 2nd
 | 3-strike trigger | Context, "3-STRIKE TRIGGERED on [file/module]", Three Attempts, Decision, Trade-off |
 | Simplification-check failure | Context, 6 Check Answers, Blocker Found (Y/N), Decision, Trade-off |
 | Devil's-Advocate (EXTENDED) | Context, Strongest Counter-argument, Why Pursuing Anyway, Decision, Trade-off |
+
+Every REFLECT-phase entry in `decisions.md` ends with the line `Metrics: pass N/M, new issues K, files planned P changed C`.
 
 A parenthetical pass/attempt qualifier on any PHASE label (e.g. `REFLECT (pass 2)`) inherits the required-fields row of whichever base type it most resembles, rather than needing its own table row.
 
