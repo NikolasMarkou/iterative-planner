@@ -15,9 +15,9 @@
 //
 // Requires Node.js 18+. No external dependencies.
 
-import { existsSync, readFileSync, statSync, readdirSync } from "fs";
+import { existsSync, readFileSync, statSync, readdirSync, realpathSync } from "fs";
 import { spawnSync } from "child_process";
-import { join, extname, basename, relative, resolve } from "path";
+import { join, extname, basename, dirname, relative, resolve } from "path";
 
 const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");
@@ -30,7 +30,14 @@ if (!fileArg) {
 }
 
 const cwd = process.cwd();
-const filePath = resolve(cwd, fileArg);
+// process.cwd() is already physical, so only the file argument can carry a symlink. Resolve its
+// PARENT directory and keep the last component as given (a tracked symlinked file stays itself).
+// Without this, an absolute path through a symlinked directory yields a `../link/...` repoRel
+// that git does not recognise. Any error falls back to the unresolved path.
+const filePath = (() => {
+  const abs = resolve(cwd, fileArg);
+  try { return join(realpathSync(dirname(abs)), basename(abs)); } catch { return abs; }
+})();
 const repoRel = relative(cwd, filePath);
 
 // -----------------------------------------------------------------------------

@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync } from "fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, symlinkSync } from "fs";
 import { join, resolve } from "path";
 import { spawnSync } from "child_process";
 import { tmpdir } from "os";
@@ -1050,5 +1050,30 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
       writeFileSync(join(repo, "test", "other.test.js"), "import { a } from '../a.js';\n");
       assert.equal(JSON.parse(run(repo, "a.js", "--json").stdout).signals.tests.hit, true);
     } finally { removeTempDir(repo); }
+  });
+});
+
+describe("blast-radius.mjs — file argument through a symlinked directory", () => {
+  it("an absolute path through a directory symlink scores the same as the real path", POSIX_ONLY, () => {
+    const repo = makeTempDir();
+    const link = join(tmpdir(), `radius-link-${randomBytes(4).toString("hex")}`);
+    try {
+      mkdirSync(join(repo, "src"));
+      writeFileSync(join(repo, "src", "a.js"), "export const a = 1;\n");
+      writeFileSync(join(repo, "src", "b.js"), "import { a } from './a.js';\n");
+      commitAll(repo);
+      symlinkSync(repo, link, "dir");
+      const real = run(repo, join(repo, "src", "a.js"), "--json");
+      const viaLink = run(repo, join(link, "src", "a.js"), "--json");
+      assert.equal(real.exitCode, 0);
+      assert.equal(viaLink.exitCode, 0);
+      const r = JSON.parse(real.stdout);
+      const l = JSON.parse(viaLink.stdout);
+      assert.equal(l.file, "src/a.js");
+      assert.equal(l.file, r.file);
+      assert.equal(l.score, r.score);
+      assert.equal(l.tier, r.tier);
+      assert.equal(run(repo, join(link, "src", "a.js")).stdout, run(repo, join(repo, "src", "a.js")).stdout);
+    } finally { removeTempDir(repo); try { rmSync(link, { force: true }); } catch { /* best effort */ } }
   });
 });
