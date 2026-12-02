@@ -12,11 +12,11 @@
     "markers": 38
   },
   "src/agents/ip-archivist.md": {
-    "ceiling": 11.05,
+    "ceiling": 10.95,
     "markers": 24
   },
   "src/agents/ip-boyscout.md": {
-    "ceiling": 1.32,
+    "ceiling": 1.28,
     "markers": 3
   },
   "src/agents/ip-executor.md": {
@@ -28,7 +28,7 @@
     "markers": 0
   },
   "src/agents/ip-orchestrator.md": {
-    "ceiling": 8.67,
+    "ceiling": 8.63,
     "markers": 46
   },
   "src/agents/ip-plan-writer.md": {
@@ -40,7 +40,7 @@
     "markers": 6
   },
   "src/agents/ip-verifier.md": {
-    "ceiling": 6.75,
+    "ceiling": 6.45,
     "markers": 4
   },
   "src/commands/ip-dashboard.md": {
@@ -76,7 +76,7 @@
     "markers": 2
   },
   "src/references/python-software.md": {
-    "ceiling": 2.02,
+    "ceiling": 2,
     "markers": 10
   },
   "src/references/root-cause-analysis.md": {
@@ -84,8 +84,8 @@
     "markers": 2
   },
   "src/scripts/modules/state-execute.md": {
-    "ceiling": 2.58,
-    "markers": 3
+    "ceiling": 1.66,
+    "markers": 2
   },
   "src/scripts/modules/state-explore.md": {
     "ceiling": 0,

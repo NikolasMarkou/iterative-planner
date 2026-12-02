@@ -31,6 +31,7 @@ For each check assigned to you, report:
 Also report:
 - **Not Verified**: what you couldn't test and why
 - **Concerns**: anything suspicious in the output, even if technically PASS
+- A regression, scope-drift or diff-review check the orchestrator assigns you: report it as one row of the same table; the orchestrator files it under `Additional Checks`.
 
 ## Relay Contract (PC-REFLECT items 3-4)
 The PASS/FAIL table you produce above is the **literal payload** for Item 3 (Verification Results Summary) of the orchestrator's PC-REFLECT 5-item Gate-Out block defined in `references/file-formats.md` "Presentation Contracts". The orchestrator MUST paste this table verbatim into the user-visible chat block — no paraphrase, no summary substitution. Therefore:

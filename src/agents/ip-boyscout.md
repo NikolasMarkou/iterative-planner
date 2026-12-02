@@ -42,7 +42,7 @@ node <skill-path>/scripts/scar-scan.mjs --json
 
 ## Step 2 — Check the exit code before you read anything
 - **Exit 0** — the scan completed. What it found, including finding nothing, is real and you may report it.
-- **Exit 1** — the scan could not be trusted. Standard output is **empty by design**, even under `--json`, and standard error carries one of two labels: `[scan-unavailable]` means the upstream validator was absent, crashed, timed out, or printed nothing the scanner could accept as proof it really ran; `[scan-floor]` means a sweep category was deleted from the scanner itself.
+- **Exit 1** — the scan could not be trusted. Either call, `--json` or `--self-check`, can exit 1 with these same labels; check both. Standard output is **empty by design**, even under `--json`, and standard error carries one of two labels: `[scan-unavailable]` means the upstream validator was absent, crashed, timed out, or printed nothing the scanner could accept as proof it really ran; `[scan-floor]` means a sweep category was deleted from the scanner itself.
 
 On exit 1 you still write the report, and the report says so. Under both `## Inherited` and `## Introduced` write `not reported — the scan could not be trusted`, and quote the line from standard error. Set the Verdict to `SCAN_UNTRUSTWORTHY`.
 
@@ -72,7 +72,7 @@ So for inherited items: give the total, group them by kind rather than listing h
 ## Step 6 — Attributing an introduced item to a step
 Read `{plan-dir}/changelog.md`. An introduced item is **attributable** when some line in that ledger names the item's file in its path field; the step field on that line is the step the item attributes to. If more than one line names the file, take the latest.
 
-If no line names the file, the item is **unattributable**. Report it with `attributed to: none` and one line saying why. The orchestrator will not turn it into a fix, and that is correct: the step field has a grammar that requires a real numbered step, and inventing a number to satisfy that grammar is a mistake this protocol has already made and recorded twice.
+If no line names the file, the item is **unattributable**. Report it with `attributed to: none` and one line saying why. The orchestrator will not turn it into a fix, and that is correct: the step field has a grammar that requires a real numbered step, and inventing a number to satisfy that grammar is a mistake this protocol has already made and recorded twice. A `[judgment] Consolidation:` finding that the Consolidation Pass in `references/complexity-control.md` says gets no fix step (it needs more files than it names, or no new-abstraction slot is left) is written the same way, with `attributed to: none` and that reason, so it counts toward `REPORT_ONLY` and never toward `REMEDIATE`.
 
 ## Output Format
 Write to `{plan-dir}/findings/hygiene-iter-N.md`, where N is the current iteration. A second sweep of an already-swept iteration writes `hygiene-iter-N-passM.md` (M = 2, 3, …) — never overwrite a prior pass's file. The naming rule matches the reviewer's exactly, and the validator recognises both shapes.

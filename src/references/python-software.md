@@ -365,7 +365,7 @@ Decision matrix — reach for a pattern only when the situation on the left is r
 
 ## C. Python style + anti-patterns
 
-Terse, table-first. Distilled from van Rossum, Langa, Hettinger, Katriel, McKinney, Reitz, Montani, Shaw. The REVIEW GATE is the 20-item § C.12 Anti-pattern checklist — run it in REFLECT.
+Terse, table-first. Distilled from van Rossum, Langa, Hettinger, Katriel, McKinney, Reitz, Montani, Shaw. The REVIEW GATE is the 20-item § C.12 Anti-pattern checklist — run it in REFLECT. Items that name a Python construct apply as written to Python code; for another language, apply the item's intent through that language's own equivalent, and skip an item that has none.
 
 ### C.1 Mindset
 
