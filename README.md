@@ -172,7 +172,7 @@ A fallback for when you can only paste text: this version has no scripts, no sub
 
 Download `iterative-planner-combined.md` from [Releases](https://github.com/NikolasMarkou/iterative-planner/releases) and add it to Claude Code's Custom Instructions (Settings → Custom Instructions).
 
-> The single-file version does not include `bootstrap.mjs` or the sub-agent definitions (`src/agents/*.md`) — no agent files ship with this option at all. The combined file runs in SKILL.md's single-thread monolithic-fallback mode. Plan directories must be created manually. The combined file has no `/ip-dashboard` slash command either; only the terminal command in the Dashboard section applies. For full bootstrap and sub-agent support, use the zip package.
+> The single-file version does not include `bootstrap.mjs` or the sub-agent definitions (`src/agents/*.md`) — no agent files ship with this option at all. The combined file runs in SKILL.md's single-thread monolithic-fallback mode. Plan directories must be created manually. The combined file has no `/ip-dashboard` slash command either; only the terminal command in the Dashboard section applies. For full bootstrap and sub-agent support, use Option 1 or Option 2.
 
 </details>
 
@@ -204,7 +204,7 @@ Open this to see what the research step reads, spawns and writes:
 
 </details>
 
-**Claude writes the plan, and you approve it (PLAN).** The plan lives in `plan.md`: steps with the riskiest first, a test command and a pass condition for every success criterion, and an honest list of what could go wrong and when to stop. You do not read all of that in chat. Claude shows you the plan summary shown for approval (PC-PLAN, one of the named chat blocks described under [Presentation Contracts](#presentation-contracts)): the goal, a short summary, every step verbatim, and the path to `plan.md` for the rest, because the sections are long and chat is the wrong place to read them. You approve or push back. If you push back, Claude revises and re-presents the same contract.
+**Claude writes the plan, and you approve it (PLAN).** The plan lives in `plan.md`: steps with the riskiest first, a test command and a pass condition for every success criterion, and an honest list of what could go wrong and when to stop. You do not read all of that in chat. Claude shows you the plan summary for approval (PC-PLAN, one of the named chat blocks described under [Presentation Contracts](#presentation-contracts)): the goal, a short summary, every step verbatim, and the path to `plan.md` for the rest, because the sections are long and chat is the wrong place to read them. You approve or push back. If you push back, Claude revises and re-presents the same contract.
 
 Open this to see what goes into `plan.md`:
 
@@ -459,7 +459,7 @@ When the skill activates with the definitions present, the conversation assumes 
 When the orchestrator starts a sub agent, it prints one line with that agent's UTC start time and records the same line in `state.md`.
 
 <details>
-<summary><strong>The eight agents: roles, tools, models</strong></summary>
+<summary><strong>The orchestrator and its seven agents: roles, tools, models</strong></summary>
 
 | Agent | Role | Tools | Model |
 |-------|------|-------|-------|
@@ -652,7 +652,7 @@ Running the test suite (contributors) needs Node.js 20.11+, because the test fil
 node --test src/scripts/*.test.mjs     # every suite; make test runs them through check-test-count
 ```
 
-`node src/scripts/check-test-count.mjs` re-runs the suite and fails if the live passed plus skipped count disagrees with the `TEST_COUNT` file, or if any test is skipped on a platform other than Windows (on Windows about 22 tests skip, in three test files; a guard test keeps that skip off any `describe`), or if any test is marked todo (a todo test is counted nowhere and would hide a disabled test). It runs as part of `make test` (not `make validate`, which stays suite-free and fast). The README states no per-suite counts; `TEST_COUNT` and the badge are the machine-checked total.
+`node src/scripts/check-test-count.mjs` re-runs the suite and fails if the live passed plus skipped count disagrees with the `TEST_COUNT` file, or if any test is skipped on a platform other than Windows (on Windows about 24 tests skip, in three test files; a guard test keeps that skip off any `describe`), or if any test is marked todo (a todo test is counted nowhere and would hide a disabled test). It runs as part of `make test` (not `make validate`, which stays suite-free and fast). The README states no per-suite counts; `TEST_COUNT` and the badge are the machine-checked total.
 
 </details>
 
