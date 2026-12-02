@@ -186,18 +186,30 @@ A new release does not retroactively update an already-installed skill — re-ru
 
 ## A Worked Example
 
-Watch one full cycle, condensed. Nothing here is a mock-up — this is the shape every plan takes.
+Here is one full cycle, condensed, as it feels inside Claude Code: what you ask, what Claude checks before it writes any code, what you are asked to approve, how a failure stays contained, and how the next task benefits. Nothing here is a mock-up. This is the shape every plan takes.
 
 > **You**: "I want to migrate our auth from session cookies to stateless JWTs. Plan this."
 
-**Claude (EXPLORE)** runs `bootstrap.mjs new "Migrate auth from session cookies to JWT"`, creates `plans/plan-2026-05-07T091743-a3f1b2c9/`, then:
+**Claude researches first (EXPLORE).** It runs `bootstrap.mjs new "Migrate auth from session cookies to JWT"`, which creates `plans/plan-2026-05-07T091743-a3f1b2c9/`, reads what earlier plans left behind, and sends two or three research helpers (`ip-explorer`) off in parallel, one per question. Everything they find lands on disk, and Claude sorts it into hard constraints, soft preferences and ghosts (old assumptions that no longer apply), so a leftover comment is never mistaken for a requirement.
+
+Open this to see what the research step reads, spawns and writes:
+
+<details>
+<summary><strong>The research step in detail</strong></summary>
 
 - Reads `plans/FINDINGS.md`, `plans/DECISIONS.md`, `plans/LESSONS.md`, `plans/SYSTEM.md` for cross-plan context.
 - Spawns 2-3 `ip-explorer` sub-agents in parallel: one maps the auth surface, one inventories existing JWT usage, one examines the test suite.
 - Writes results to `findings/auth-system.md`, `findings/jwt-current.md`, `findings/test-coverage.md`.
 - Classifies constraints: **HARD** (existing OAuth providers must keep working), **SOFT** (team prefers `jose` over `jsonwebtoken`), **GHOST** (a 5-year-old comment about Redis cluster topology that no longer applies).
 
-**Claude (PLAN)** writes `plan.md` with:
+</details>
+
+**Claude writes the plan, and you approve it (PLAN).** The plan lives in `plan.md`: steps with the riskiest first, a test command and a pass condition for every success criterion, and an honest list of what could go wrong and when to stop. You do not read all of that in chat. Claude shows you the plan summary shown for approval (PC-PLAN, one of the named chat blocks described under [Presentation Contracts](#presentation-contracts)): the goal, a short summary, every step verbatim, and the path to `plan.md` for the rest, because the sections are long and chat is the wrong place to read them. You approve or push back. If you push back, Claude revises and re-presents the same contract.
+
+Open this to see what goes into `plan.md`:
+
+<details>
+<summary><strong>The sections of the plan file</strong></summary>
 
 - **Problem Statement** — expected behavior, invariants, edge cases.
 - **Steps** — each annotated `[RISK: low/medium/high]` and `[deps: N,M]`. Riskiest first.
@@ -206,20 +218,15 @@ Watch one full cycle, condensed. Nothing here is a mock-up — this is the shape
 - **Failure Modes** — what if the JWT library is slow, returns garbage, or is down.
 - **Pre-Mortem & Falsification Signals** — "STOP IF p99 latency increases more than 20ms."
 
-Claude presents the plan as a **PC-PLAN** block: the goal, a short summary, every step verbatim, and the path to `plan.md` for the rest — the sections above are long, and chat is the wrong place to read them. You approve or push back. If you push back, Claude revises and re-presents the same contract.
+</details>
 
-**Claude (EXECUTE)** implements step 1. After each file edit, an entry is appended to `changelog.md` recording timestamp, step, commit, file, op, **blast-radius score**, decision-ref, and reason. After each successful step:
+**Claude builds it one step at a time (EXECUTE).** It implements step 1. After each file edit, an entry is appended to `changelog.md` recording timestamp, step, commit, file, op, **blast-radius score** (how far the edit reaches: LOW, MED or HIGH), decision-ref, and reason. After each successful step, the step is marked `[x]` in `plan.md`, `progress.md` is updated, the change manifest in `state.md` is extended, and the work is committed, for example `[plan-2026-05-07-a3f1b2c9/iter-1/step-1] add JWT verifier`.
 
-- `plan.md` step marked `[x]`.
-- `progress.md` updated.
-- `state.md` change manifest extended.
-- Commit: `[plan-2026-05-07-a3f1b2c9/iter-1/step-1] add JWT verifier`.
+**A failure stays small.** If a step fails, Claude reverts the uncommitted work and gets two fix attempts at most, each held to undo first, and a fix needing more than 10 new lines is a re-plan (Revert-First and the 10-Line rule). If both fail it stops, shows you what happened, and asks you.
 
-If a step fails: **revert uncommitted**, two fix attempts max, each constrained by the Revert-First and 10-Line rules. Both fail → STOP, present, ask you.
+**Claude checks its own work, and you decide (REFLECT).** A verifier runs, and its PASS/FAIL table from `verification.md` is shown to you verbatim in the results block (PC-REFLECT). From iteration 2 on, an adversarial reviewer (`ip-reviewer`) attacks the work and its concerns are folded in verbatim. The reviewer can run earlier by orchestrator choice, for example an iteration-1 attack-before-release pass ahead of a release or version bump. Claude recommends close, pivot, or explore (or execute for a same-iteration completion-fix loop). **You** decide.
 
-**Claude (REFLECT)** runs the verifier. The PASS/FAIL table from `verification.md` is rendered **verbatim** in the **PC-REFLECT** block. If it is iteration 2+ (or earlier by orchestrator choice — e.g. an iteration-1 attack-before-release pass ahead of a release/version bump), an `ip-reviewer` sub-agent runs an adversarial review and its concerns are folded in verbatim. Claude recommends close, pivot, or explore (or execute for a same-iteration completion-fix loop). **You** decide.
-
-**Claude (CLOSE)** spawns `ip-archivist` to write `summary.md`, audit `# DECISION plan-2026-05-07T091743-a3f1b2c9/D-NNN` anchors in source, rewrite `plans/LESSONS.md` (≤200 lines), and rewrite the `plans/SYSTEM.md` atlas (≤300 lines). Then `bootstrap.mjs close` merges per-plan findings and decisions into the consolidated cross-plan files (sliding window of the 25 most recent plans).
+**The next task benefits (CLOSE).** A bookkeeping helper (`ip-archivist`) writes `summary.md`, audits the `# DECISION <plan-id>/D-NNN` anchors in source, and rewrites `plans/LESSONS.md` and the `plans/SYSTEM.md` atlas. Then `bootstrap.mjs close` merges per-plan findings and decisions into the consolidated cross-plan files (sliding window of the 25 most recent plans).
 
 The next plan starts with all of this on disk, waiting to be read.
 
@@ -551,7 +558,12 @@ The log format belongs to Claude Code and is not a published interface. If it is
 
 ### Session title hint
 
-Optional. A small hook script, `src/scripts/session-title.mjs`, sets the Claude Code session title to `<project> · <STATE> · <goal>` (for example `my-app · EXECUTE · Migrate the auth layer`), so a session list shows what the project's active plan is doing. The state comes from the active plan's `state.md` and the goal from its `plan.md`, cut to 50 characters. It runs on two hook events, `SessionStart` (startup, resume and fork) and `UserPromptSubmit`, and it only reads: it writes no file, starts no process and uses no network. If anything goes wrong, or there is no active plan, it prints nothing.
+Optional. A small hook script, `src/scripts/session-title.mjs`, sets the Claude Code session title to `<project> · <STATE> · <goal>` (for example `my-app · EXECUTE · Migrate the auth layer`), so a session list shows what the project's active plan is doing.
+
+<details>
+<summary><strong>How it works, how to turn it on, and what is not verified</strong></summary>
+
+The state comes from the active plan's `state.md` and the goal from its `plan.md`, cut to 50 characters. It runs on two hook events, `SessionStart` (startup, resume and fork) and `UserPromptSubmit`, and it only reads: it writes no file, starts no process and uses no network. If anything goes wrong, or there is no active plan, it prints nothing.
 
 It is opt-in. Nothing installs it and nothing edits your `settings.json`. To enable it, print the snippet and paste it into the `hooks` section of `~/.claude/settings.json`, merging with any hooks you already have:
 
@@ -572,6 +584,8 @@ Tested only with piped sample hook input, not in a live Claude Code session. To 
 1. Paste the snippet from `--print-settings` into `~/.claude/settings.json`.
 2. Start a new session in a project that has an active plan.
 3. Look at the session title (`/status`; whether it also shows in a terminal tab is not verified); it should read `<project> · <STATE> · <goal>`. Then run `/rename something`, send a prompt, and see whether your name survives.
+
+</details>
 
 ---
 
