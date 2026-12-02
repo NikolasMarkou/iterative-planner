@@ -142,24 +142,24 @@ function Invoke-BuildCombined {
     # backticks to match SKILL.md's single-backtick code spans (`references/x.md`).
     # Double backticks here matched nothing, leaving dangling links on Windows (L7).
     $refMap = @{
-        '`references/blast-radius.md`' = 'the Blast Radius Reference section below'
-        '`references/code-hygiene.md`' = 'the Code Hygiene Reference section below'
-        '`references/complexity-control.md`' = 'the Complexity Control Reference section below'
-        '`references/convergence-metrics.md`' = 'the Convergence Metrics Reference section below'
-        '`references/decision-anchoring.md`' = 'the Decision Anchoring Reference section below'
-        '`references/file-formats.md`' = 'the File Formats Reference section below'
-        '`references/planning-rigor.md`' = 'the Planning Rigor Reference section below'
-        '`references/root-cause-analysis.md`' = 'the Root Cause Analysis Methods Reference section below'
-        '`references/python-software.md`' = 'the Software-Engineering Caveat section below'
-        '`src/references/blast-radius.md`' = 'the Blast Radius Reference section below'
-        '`src/references/code-hygiene.md`' = 'the Code Hygiene Reference section below'
-        '`src/references/complexity-control.md`' = 'the Complexity Control Reference section below'
-        '`src/references/convergence-metrics.md`' = 'the Convergence Metrics Reference section below'
-        '`src/references/decision-anchoring.md`' = 'the Decision Anchoring Reference section below'
-        '`src/references/file-formats.md`' = 'the File Formats Reference section below'
-        '`src/references/planning-rigor.md`' = 'the Planning Rigor Reference section below'
-        '`src/references/root-cause-analysis.md`' = 'the Root Cause Analysis Methods Reference section below'
-        '`src/references/python-software.md`' = 'the Software-Engineering Caveat section below'
+        '`references/blast-radius.md`' = 'the Blast Radius Reference section of this file'
+        '`references/code-hygiene.md`' = 'the Code Hygiene Reference section of this file'
+        '`references/complexity-control.md`' = 'the Complexity Control Reference section of this file'
+        '`references/convergence-metrics.md`' = 'the Convergence Metrics Reference section of this file'
+        '`references/decision-anchoring.md`' = 'the Decision Anchoring Reference section of this file'
+        '`references/file-formats.md`' = 'the File Formats Reference section of this file'
+        '`references/planning-rigor.md`' = 'the Planning Rigor Reference section of this file'
+        '`references/root-cause-analysis.md`' = 'the Root Cause Analysis Methods Reference section of this file'
+        '`references/python-software.md`' = 'the Software-Engineering Caveat section of this file'
+        '`src/references/blast-radius.md`' = 'the Blast Radius Reference section of this file'
+        '`src/references/code-hygiene.md`' = 'the Code Hygiene Reference section of this file'
+        '`src/references/complexity-control.md`' = 'the Complexity Control Reference section of this file'
+        '`src/references/convergence-metrics.md`' = 'the Convergence Metrics Reference section of this file'
+        '`src/references/decision-anchoring.md`' = 'the Decision Anchoring Reference section of this file'
+        '`src/references/file-formats.md`' = 'the File Formats Reference section of this file'
+        '`src/references/planning-rigor.md`' = 'the Planning Rigor Reference section of this file'
+        '`src/references/root-cause-analysis.md`' = 'the Root Cause Analysis Methods Reference section of this file'
+        '`src/references/python-software.md`' = 'the Software-Engineering Caveat section of this file'
     }
     foreach ($key in $refMap.Keys) {
         $content = $content.Replace($key, $refMap[$key])
@@ -450,7 +450,6 @@ function Invoke-PackageTar {
     New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
     $tarFile = Join-Path (Resolve-Path $DistDir) "$SkillName-v$Version.tar.gz"
-    $sourcePath = Join-Path $BuildDir $SkillName
 
     # Remove existing tarball if present (matches the Makefile rm -f)
     if (Test-Path $tarFile) { Remove-Item -Force $tarFile }

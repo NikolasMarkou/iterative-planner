@@ -518,6 +518,7 @@ test("build-combined (Makefile, actually run): no `node <skill-path>/scripts/emi
     const text = readFileSync(join(out, "iterative-planner-combined.md"), "utf8");
     const left = text.split("\n").filter((l) => l.includes("node <skill-path>/scripts/emit-"));
     assert.deepEqual(left, [], "an emit-* pointer survived the Makefile rewrite");
+    assert.doesNotMatch(text, /(Reference|Caveat) section below/, "a reference pointer says `section below`; it points the wrong way from the modules");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -539,6 +540,7 @@ test("build-combined (build.ps1, simulated): applying its rewrite map to the sou
   for (const [k, v] of pairs) text = text.split(k).join(v);
   const left = text.split("\n").filter((l) => l.includes("node <skill-path>/scripts/emit-"));
   assert.deepEqual(left, [], "an emit-* pointer would survive build.ps1's rewrite map");
+  assert.doesNotMatch(text, /(Reference|Caveat) section below/, "a reference pointer says `section below`; it points the wrong way from the modules");
 });
 
 // Do NOT "finish the job" by rewriting the ~22 surviving `node <skill-path>/scripts/...`
