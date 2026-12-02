@@ -4259,6 +4259,54 @@ describe("bootstrap.mjs reset-attempts", () => {
   });
 });
 
+// `compress` runs the two intra-plan compression helpers on the active plan, so the PLAN gate
+// needs no quoted script and no skill path inside a string.
+describe("bootstrap.mjs compress", () => {
+  let tempDirs = [];
+  function getTempDir() { const d = makeTempDir(); tempDirs.push(d); return d; }
+  afterEach(() => { for (const d of tempDirs) removeTempDir(d); tempDirs = []; });
+
+  it("prints the helpers' result as {decisions, changelog} JSON for the active plan", async () => {
+    const dir = getTempDir();
+    run(dir, "new", "compress work");
+    const planDir = getPointer(dir);
+    const r = runFull(dir, "compress");
+    assert.equal(r.exitCode, 0, `compress should succeed, got:\n${r.stdout}\n${r.stderr}`);
+    const out = JSON.parse(r.stdout);
+    assert.deepEqual(Object.keys(out).sort(), ["changelog", "decisions"]);
+    // Expected values come from the two exported helpers run on a copy of the same plan.
+    const copy = join(getTempDir(), "copy");
+    mkdirSync(copy, { recursive: true });
+    for (const f of ["decisions.md", "changelog.md"]) copyFileSync(join(dir, "plans", planDir, f), join(copy, f));
+    const mod = await import(`file://${BOOTSTRAP}`);
+    assert.deepEqual(out.decisions, mod.maybeCompressDecisions(copy));
+    assert.deepEqual(out.changelog, mod.maybeCompressChangelog(copy));
+  });
+
+  it("prints a JSON error on stdout and exits 1 when there is no active plan", () => {
+    const dir = getTempDir();
+    const r = runFull(dir, "compress");
+    assert.equal(r.exitCode, 1);
+    const out = JSON.parse(r.stdout);
+    assert.equal(typeof out.error, "string");
+    assert.match(out.error, /No active plan/);
+  });
+
+  it("refuses extra arguments, names new \"<goal>\", and creates and compresses nothing", () => {
+    const dir = getTempDir();
+    run(dir, "new", "compress work");
+    const planDir = getPointer(dir);
+    const decisionsBefore = readPlanFile(dir, planDir, "decisions.md");
+    const listing = () => readdirSync(join(dir, "plans")).sort();
+    const before = listing();
+    const r = runFull(dir, "compress", "extra");
+    assert.equal(r.exitCode, 1);
+    assert.match(r.stderr, /new "<goal>"/);
+    assert.deepEqual(listing(), before, "no plan directory may be created");
+    assert.equal(readPlanFile(dir, planDir, "decisions.md"), decisionsBefore);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // D-010 (iter-2 CRITICAL 3) — retire's `.md` anchor stamper now scopes anchorRe with
 // shared.mjs's `htmlCommentSpans`, the SAME primitive validate-plan.mjs's `.md` anchor

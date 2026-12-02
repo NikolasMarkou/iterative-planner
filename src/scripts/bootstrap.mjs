@@ -2415,6 +2415,30 @@ function cmdResetAttempts() {
   console.log(`  The pre-step leash gate will count 0 attempts on the next EXECUTE step.`);
 }
 
+// NOTE: `compress` runs the two intra-plan compression helpers on the active plan and prints
+// `{decisions, changelog}` as one JSON line, the line the PLAN gate logs. It replaces a quoted
+// one-line script whose embedded skill path broke on an apostrophe, a backslash or a Windows
+// drive letter. Any failure prints `{error}` as JSON on stdout and exits 1 (PLAN goes on). Extra
+// arguments are refused so a goal phrase that starts with the word compress never compresses
+// a plan silently; `new "<goal>"` starts a plan with such a goal.
+function cmdCompress(extraArgs) {
+  if (extraArgs.length > 0) {
+    console.error(`ERROR: compress takes no arguments. To start a plan whose goal begins with "compress", run: new "<goal>"`);
+    process.exit(1);
+  }
+  try {
+    const planDirName = readPointer();
+    if (!planDirName) throw new Error("No active plan. compress operates on the active plan.");
+    const planDir = join(plansDir, planDirName);
+    const decisions = maybeCompressDecisions(planDir);
+    const changelog = maybeCompressChangelog(planDir);
+    console.log(JSON.stringify({ decisions, changelog }));
+  } catch (e) {
+    console.log(JSON.stringify({ error: e && e.message ? e.message : String(e) }));
+    process.exit(1);
+  }
+}
+
 function printUsage() {
   console.log(`Usage: node bootstrap.mjs <command> [options]
 
@@ -2430,6 +2454,8 @@ Commands:
                           (orphan ERROR→WARN) and drop its plan directory
   reset-attempts          Clear the active plan's Fix Attempts section (unjams a
                           stale pre-step leash counter after a PIVOT/new step)
+  compress                Compress the active plan's decisions.md / changelog.md when over
+                          their thresholds; prints {decisions, changelog} JSON
   banner                  Print the version + credit banner (no active plan needed)
 
 Backward-compatible:
@@ -2450,7 +2476,7 @@ import { fileURLToPath } from "url";
 
 function runCli() {
   const args = process.argv.slice(2);
-  const subcommands = new Set(["new", "resume", "status", "close", "list", "retire", "reset-attempts", "banner", "help"]);
+  const subcommands = new Set(["new", "resume", "status", "close", "list", "retire", "reset-attempts", "compress", "banner", "help"]);
 
   if (args.length === 0) {
     printUsage();
@@ -2525,6 +2551,8 @@ function runCli() {
     cmdRetire(args[1]);
   } else if (cmd === "reset-attempts") {
     cmdResetAttempts();
+  } else if (cmd === "compress") {
+    cmdCompress(args.slice(1));
   } else if (cmd === "banner") {
     console.log(creditBanner(resolveSkillVersion()));
   } else if (cmd === "help") {
