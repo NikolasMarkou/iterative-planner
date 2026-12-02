@@ -1516,7 +1516,7 @@ function parseChangelogFile(content) {
  *   dryRun   (default false) — compute metrics but do not write.
  *
  * Returns { compressed, beforeLines, afterLines, elidedCount, reason } — the 5-key shape is a
- * CONTRACT: ip-orchestrator's PLAN gate dispatches this by dynamic import and JSON-stringifies the
+ * CONTRACT: the `compress` subcommand JSON-stringifies the
  * result. Do not add, drop, or rename a key.
  *   elidedCount = number of inline summary lines INSERTED this pass
  *                 (existing prior summary lines are preserved but not counted).

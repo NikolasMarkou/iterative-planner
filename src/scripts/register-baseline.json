@@ -16,7 +16,7 @@
     "markers": 24
   },
   "src/agents/ip-boyscout.md": {
-    "ceiling": 1.28,
+    "ceiling": 1.26,
     "markers": 3
   },
   "src/agents/ip-executor.md": {
@@ -28,7 +28,7 @@
     "markers": 0
   },
   "src/agents/ip-orchestrator.md": {
-    "ceiling": 8.63,
+    "ceiling": 8.59,
     "markers": 46
   },
   "src/agents/ip-plan-writer.md": {
@@ -96,7 +96,7 @@
     "markers": 4
   },
   "src/scripts/modules/state-plan.md": {
-    "ceiling": 1.35,
+    "ceiling": 1.34,
     "markers": 1
   },
   "src/scripts/modules/state-reflect.md": {

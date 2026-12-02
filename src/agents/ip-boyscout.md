@@ -42,7 +42,7 @@ node <skill-path>/scripts/scar-scan.mjs --json
 
 ## Step 2 — Check the exit code before you read anything
 - **Exit 0** — the scan completed. What it found, including finding nothing, is real and you may report it.
-- **Exit 1** — the scan could not be trusted. Either call, `--json` or `--self-check`, can exit 1 with these same labels; check both. Standard output is **empty by design**, even under `--json`, and standard error carries one of two labels: `[scan-unavailable]` means the upstream validator was absent, crashed, timed out, or printed nothing the scanner could accept as proof it really ran; `[scan-floor]` means a sweep category was deleted from the scanner itself.
+- **Exit 1** — the scan could not be trusted. Either call, `--json` or `--self-check`, can exit 1 with these same labels; check both. Standard output is **empty by design**, even under `--json`, and standard error carries one of two labels: `[scan-unavailable]` means the upstream validator was absent, crashed, timed out, or printed nothing the scanner could accept as proof it really ran; `[scan-floor]` means a sweep category was deleted from the scanner itself. Those two are the only exit-1 paths of `--json`; `--self-check` can also exit 1 on a `FLOOR DRIFT` report printed to standard output with no label on standard error, and then the report says `SCAN_UNTRUSTWORTHY` and quotes the `FLOOR DRIFT` line instead.
 
 On exit 1 you still write the report, and the report says so. Under both `## Inherited` and `## Introduced` write `not reported — the scan could not be trusted`, and quote the line from standard error. Set the Verdict to `SCAN_UNTRUSTWORTHY`.
 

@@ -89,7 +89,7 @@ Floor (always render): Goal, Steps, the plan.md path, the prompt. **Never trunca
 
 **Dispatch**
 0. Emit rules: `node <skill-path>/scripts/emit-state.mjs --state plan` and follow its output.
-0.5. **Compression gate** (v2.18.0+, instrumented v2.18.2+): Before reading decisions.md for PLAN work (changelog.md is compressed here but NOT read during PLAN — Lifecycle Matrix marks it `W*`, not `R`) and before spawning ip-plan-writer, run the intra-plan compression through the `compress` subcommand of `bootstrap.mjs` (see `references/file-formats.md` § Intra-plan compression for the full spec). The subcommand acts on the active plan, so it takes no path and no other argument.
+0.5. **Compression gate** (v2.18.0+, instrumented v2.18.2+): Before reading decisions.md for PLAN work (changelog.md is compressed here but NOT read during PLAN — Lifecycle Matrix marks it `W*`, not `R`) and before spawning ip-plan-writer, run the intra-plan compression through the `compress` subcommand of `bootstrap.mjs` (see `references/file-formats.md` § Intra-plan compression for the full spec). The subcommand acts on the active plan, so it takes no path and no other argument; run it from the project root, like every other `bootstrap.mjs` command, because it finds the plan through `plans/.current_plan` under the current directory.
 
    **NOTE**: the dispatch CAPTURES STDOUT JSON and appends a `- Compression: …` line to `{plan-dir}/state.md` Transition History. Pre-v2.18.2 the dispatch was failure-silent (no error output, no exit-code check, helpers return `{reason: "missing"}` on bad paths) — successes AND errors were invisible. Now both are observable.
 
