@@ -4,6 +4,61 @@ All notable changes to the Iterative Planner project will be documented in this 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.72.3] - 2026-12-02
+
+**A follow-up release from two more external audits (one of the scripts, protocol docs and build scripts, one of the README): every claim was re-run against the repo first, the reproduced defects were fixed one commit each, and the rest are listed below with the reason they were left.** One new subcommand (`bootstrap.mjs compress`), two small blast-radius fixes, a looser changelog `op` check, two checkers that now fail with one line instead of a stack, prose corrections in the protocol docs, a README with corrected facts and a reordered install section, and a note on what was not run.
+
+### Fixed
+
+- **Compression gate (audit 1.1).** The PLAN compression gate in `ip-orchestrator.md` ran a `node -e` snippet that imported `bootstrap.mjs` through a quoted path. It broke on an apostrophe in the path (a parse error before any code ran) and, by a URL-scheme probe on Linux and by reading, on a Windows drive letter or backslashes (not run on Windows). A path with spaces was fine. It was not silent as the audit said: a drive-letter failure printed an `{error}` line that lands in the `- Compression:` line of `state.md`, and an apostrophe failure printed a stack on stderr and left that line empty; PLAN is never blocked either way. The gate is now `bootstrap.mjs compress`, which acts on the active plan and prints the same `{decisions, changelog}` JSON. With no active plan it prints an `{error}` JSON line and exits 1; with any extra argument it exits 1 with a hint, so a multi-word goal that begins with the word "compress" now needs `new "<goal>"`. Prose that named the old snippet (`ip-orchestrator.md`, `state-plan.md`, `file-formats.md`, the command lists in `SKILL.md`, README and CLAUDE.md) now names the subcommand. Three tests added.
+- **Blast radius, symlinked file argument (audit 1.2).** `blast-radius.mjs` now resolves the parent directory of the file argument, so an absolute path or a `../` path that passes through a symlinked directory scores like the real path. `process.cwd()` is already physical, so a symlinked working directory was never the trigger. The effect was a lower score (the file was counted as new) and lost iteration history. One test added.
+- **Blast radius, timed-out diff (audit 1.3a).** A `git diff` on a deleted file that timed out was reported as `radius:UNKNOWN(not-tracked)`; it now reports `radius:UNKNOWN(timeout)`. One test added.
+- **Blast radius, first commit (audit 1.3c).** `references/blast-radius.md` now lists, under the known limits, that before a repository's first commit a staged file that was edited again counts only its staged lines. Documented, not patched.
+- **Changelog `op` field (audit 1.5b).** `OP_RE` in `schema.mjs` now allows `)` inside the file name of `REVERT(...)` and `RENAME(...)`, so `REVERT(app/(auth)/page.tsx)` and `RENAME(app/b/x.js→app/(a)/x.js)` validate; `REVERT()` and `RENAME(a→)` are still rejected. It was a warning only. One test added.
+- **Parity checkers (audit 3.3).** `check-readme-parity.mjs` (for `VERSION`, `TEST_COUNT` and `README.md`) and the `VERSION` read in `check-changelog-parity.mjs` now print one FAIL line naming the file and exit 1 when the file is missing, instead of a stack. They already failed closed. Four tests added.
+- **`--emit-edges` path (audit 3.5, first half).** The header of `check-agent-wiring.mjs` now says that a relative path you pass resolves against the current directory, while the default path resolves against the repo root. No behavior change.
+- **Iteration 2 inputs (audit 2.1).** `state-reflect.md` says the previous iteration's numbers come from a `Metrics:` line that the REFLECT entry in `decisions.md` now ends with, because PLAN reseeds `verification.md`; `ip-plan-writer.md` keeps the old file's `## Concerns` bullets at iteration 2 and later.
+- **Sharded verifiers (audit 2.2).** When the checks are split across verifiers, the orchestrator names the other verifiers' criteria in each spawn prompt, and `ip-verifier.md` accepts a criterion that its prompt names as another verifier's.
+- **Pre-step gate failure (audit 2.3, module sentence only).** `state-execute.md` now says what to do when the gate exits 1, prints a slug that is not listed, or is still running after 5 seconds: retry an exit 1 once, abort a hung call, then do not start the step, write nothing to `state.md`, and tell the user.
+- **Step numbers in `state.md` (audit 2.4).** The docs now say the current step and the `Fix Attempts` lines take the bare number (`9.1`), not `iter-1/step-9.1`. A `Fix Attempts` line written `Step iter-1/step-9.1` is not matched by the gate's pattern, so the leash would have been skipped; `- Step 9.1, attempt 1:` is counted.
+- **Lockfile restore path (audit 2.5).** The six restore commands (`ip-executor.md`, `code-hygiene.md`, `file-formats.md`) and the checkpoint template comment now start from `{plan-dir}/checkpoints/`; the old relative path failed from the project root.
+- **Non-Python code (audit 2.6).** `python-software.md` says the C.12 items that name a Python construct apply as written to Python and by intent to other languages, and are skipped when there is no equivalent.
+- **Close-out wording (audit 2.7).** A Consolidation finding that has no fix step is reported as attributed to none (`ip-boyscout.md`); the commit-tag derivation in `complexity-control.md` points at `SKILL.md` § Git Integration instead of repeating it, and says a commit whose body line begins with the tag is also matched, so each hit's subject must be read.
+- **Smaller protocol gaps (audit 2.8).** 2.8a: the archivist says the audit's set-aside anchors are recorded in the registry at Step 3, that an `**Anchor-Refs**:` value of `none` or `-` names no anchor, and that the date is the close date. 2.8b: the orchestrator's plan check also covers the `verification.md` rows and the `decisions.md` entry. 2.8d: the verifier returns an assigned regression, scope-drift or diff-review check as one row of its table. 2.8e: the pointer to a decision of a plan that no longer exists is gone from `state-execute.md`. 2.8f: `ip-boyscout.md` says either scanner call (`--json` or `--self-check`) can exit 1, so check both.
+- **Single-file build (audit 3.1).** In the single-file output, 44 of 76 "section below" phrases pointed at a section above them, because the rewrite is a global replace that never considers position. The 18 reference pointers per channel now read "section of this file" in both `Makefile` and `build.ps1`; the 5 State Module pointers are unchanged. The unused `$sourcePath` in `Invoke-PackageTar` of `build.ps1` is gone. Both combined-build tests now assert that no "Reference section below" or "Caveat section below" remains (no new test).
+- **`make validate` creation checks (audit 3.2).** Both channels' `validate` now check that `bootstrap.mjs` contains the creation lines for `SYSTEM.md` and `ANCHORS.md`, not just the bare names.
+- **README facts (audit A1 to A6).** The sliding window is 25 plans, not 4 (README and `references/decision-anchoring.md`); the dangling pointer to a section called Installation is fixed; "seven" worker agents; the sentence about spawn start times sits in Sub-Agent Architecture and the session title hint is a subsection of Dashboard; the trees list `ANCHORS.md`, `TEST_COUNT` and `ci.yml`; `.gitignore` wording matches what `new` writes (`plans/*` with a `!plans/ANCHORS.md` exception); `round-cap` is in the pre-step list; `sync-skill` is in both build command lists.
+- **README presentation (audit B1 to B4).** Install order is clone plus `sync-skill` first, the zip next, and the single file last, labelled a fallback with its steps collapsed; the Node 20.11 and CI matrix detail for contributors moved to Contributing, and how `sync-skill` verifies the install is collapsed; the worked example is in plain words with the internal codes in parentheses at first use, with its research and plan bullet lists collapsed; the session title hint detail is collapsed.
+
+### Verified, not changed
+
+Each of these was checked and left alone on purpose.
+
+- **1.1, a path with spaces in the old snippet:** refuted, it ran fine.
+- **1.2, `git grep` exiting 128 and the `grep -r` fallback:** not reproduced on git 2.34.1, the only version tried.
+- **1.3b, a path outside the repo:** refuted as worded (no exit 128, no fallback); the misleading score was already disclosed in 2.72.2.
+- **1.4, fence grammar:** the three divergences from CommonMark are real but change the classification of no document in this repo, and 2.72.2 chose this grammar on purpose. The comment-before-fence ordering case in `proseOnly` fails loud.
+- **1.5a, `walk()` cycles in `schema.mjs`:** unreachable, since callers pass a flat entry.
+- **2.1, a `## Prior Iterations` section in the verification template:** not adopted; it would be a template change in two places and the plan-writer cannot compute those numbers. The "Prediction Accuracy needs the previous iteration" claim was refuted.
+- **2.3, the double leash prompt and the missing rollback route:** the double prompt was accepted in 2.70.0 under D-012; no transition carries "rollback", and whether to route it to PIVOT is left as an owner decision, still open.
+- **2.5, pip glob wording:** the install list is illustrative, wording only.
+- **2.8a, date part:** `file-formats.md` already said the date is the close date; the archivist line now repeats it. The sentinel part is theoretical (wording clarified above).
+- **2.8c, the `Left alone` line in the item 4 spec:** wording only; the rule is stated at the dispatch step.
+- **3.4a, `/ip-dashboard` hardcodes the user install path:** a feature request; the command already says so and no project install is documented.
+- **3.4b, `--out` is not in the command's hint:** a deliberate subset.
+- **3.5, second half (a node option with a separate value token evades the path check):** already disclosed in CLAUDE.md.
+- **README, "It only reads" against the index refresh of `git status` in the dashboard:** known and logged in `plans/LESSONS.md`, not re-probed.
+- **README B5, no dashboard screenshot:** none exists in the repo and none was made up.
+- **`__SKILL_VERSION__` placeholders in the installed `SKILL.md` frontmatter after `make sync-skill`:** cosmetic, nothing reads them.
+- **`SKILL.md` near line 127 still says bootstrap adds `plans/` to `.gitignore`:** observed, left for a later plan.
+
+### Notes
+
+- **Not run.** `build.ps1` and every Windows path were checked by reading and by the pairwise and simulated-map tests in `check-doc-parity.test.mjs` only; no PowerShell was available. CI on Node 20 and 24 was not run (local Node 22.12.0 only). GitHub's own Markdown renderer was not run; README anchor links were checked with a local slug script.
+- **Tests: 1226 to 1236 (10 added).** Recounted per file against the base commit `c8bea26` by counting added `it(` / `test(` blocks: `bootstrap.test.mjs` +3, `blast-radius.test.mjs` +2, `schema.test.mjs` +1, `check-readme-parity.test.mjs` +3 (one test inside a loop over three missing files), `check-changelog-parity.test.mjs` +1. `check-doc-parity.test.mjs` +0 (two asserts folded into existing tests). The sum matches `TEST_COUNT` and the README tests badge. The register baseline was regenerated and no ceiling was raised.
+- CLAUDE.md grew by one line (the `compress` command).
+- No new full-corpus walk over `plans/`, so no cost note.
+
 ## [2.72.2] - 2026-12-01
 
 **A second bug-fix release from the same external audit: every claim was checked against the repo first, the real defects were fixed one commit each, and the rest are listed below with the reason they were left.** Three behavior changes in the checking scripts, all small: the blast-radius reverse-dependency search is stricter and more complete, `TEST_COUNT` now counts passed plus skipped tests and fails on any skip off Windows and on any todo test, and `check-register.mjs` now refuses every unknown argument and refuses to regenerate the baseline from a near-empty doc. One protocol clarification in prose: an `[IRREVERSIBLE]` step can now report that it is waiting for the user's confirmation.
