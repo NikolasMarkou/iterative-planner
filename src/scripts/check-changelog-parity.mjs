@@ -49,7 +49,16 @@ if (isEntryPoint) {
   const repoRoot =
     process.env.IP_CHECK_CHANGELOG_PARITY_ROOT ??
     join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const version = readFileSync(join(repoRoot, "VERSION"), "utf8").trim();
+  let versionText;
+  try {
+    versionText = readFileSync(join(repoRoot, "VERSION"), "utf8");
+  } catch (err) {
+    console.error(
+      `check-changelog-parity: FAIL — VERSION unreadable (${err.code ?? err.message})`,
+    );
+    process.exit(1);
+  }
+  const version = versionText.trim();
   if (!VERSION_RE.test(version)) {
     console.error(`check-changelog-parity: FAIL — VERSION (${JSON.stringify(version)}) must be X.Y.Z`);
     process.exit(1);

@@ -155,6 +155,27 @@ describe("check-changelog-parity", () => {
     }
   });
 
+  it("real CLI FAIL: missing VERSION -> one FAIL line naming it, exit 1, no stack trace", () => {
+    const root = makeFixtureRoot({ version: "2.55.0", changelog: "## [2.55.0]\n" });
+    try {
+      rmSync(join(root, "VERSION"));
+      const result = runCliAgainst(root);
+      assert.strictEqual(
+        result.status,
+        1,
+        `stdout: ${result.stdout}\nstderr: ${result.stderr}`,
+      );
+      assert.match(
+        result.stderr,
+        /check-changelog-parity: FAIL — VERSION unreadable \(ENOENT\)/,
+      );
+      assert.doesNotMatch(result.stderr, /^\s+at /m);
+      assert.strictEqual(result.stderr.trim().split("\n").length, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("an entry heading inside a fenced block or an HTML comment does not count", () => {
     assert.strictEqual(checkChangelogVersion("# C\n\n```\n## [1.2.3] - x\n```\n", "1.2.3").ok, false);
     assert.strictEqual(checkChangelogVersion("# C\n\n<!--\n## [1.2.3] - x\n-->\n", "1.2.3").ok, false);

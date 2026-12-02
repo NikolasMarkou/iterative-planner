@@ -92,15 +92,25 @@ export function checkTestCount(readmeText, testCount) {
 
 const isEntryPoint = isMain(import.meta.url);
 
+// CLI-only: read one root file, or print one FAIL line (no stack) and exit 1.
+function readRootFile(repoRoot, name) {
+  try {
+    return readFileSync(join(repoRoot, name), "utf8");
+  } catch (err) {
+    console.error(`check-readme-parity: FAIL — ${name} unreadable (${err.code ?? err.message})`);
+    process.exit(1);
+  }
+}
+
 if (isEntryPoint) {
   // repoRoot override: opt-in env var read HERE only (inside isEntryPoint), so tests can
   // spawn real CLI FAIL branches against fixture roots without touching module scope or CLI behavior.
   const repoRoot =
     process.env.IP_CHECK_README_PARITY_ROOT ??
     join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const version = readFileSync(join(repoRoot, "VERSION"), "utf8").trim();
+  const version = readRootFile(repoRoot, "VERSION").trim();
   // Same strictness as check-test-count.mjs: digits only, so "1191abc" is not 1191.
-  const testCountRaw = readFileSync(join(repoRoot, "TEST_COUNT"), "utf8").trim();
+  const testCountRaw = readRootFile(repoRoot, "TEST_COUNT").trim();
   const testCount = /^\d+$/.test(testCountRaw) ? parseInt(testCountRaw, 10) : NaN;
   // An empty or malformed VERSION / TEST_COUNT must fail loudly, never pass as "nothing == nothing".
   if (!VERSION_RE.test(version) || !Number.isInteger(testCount)) {
@@ -109,7 +119,7 @@ if (isEntryPoint) {
     );
     process.exit(1);
   }
-  const readmeText = readFileSync(join(repoRoot, "README.md"), "utf8");
+  const readmeText = readRootFile(repoRoot, "README.md");
 
   const vResult = checkVersionBadge(readmeText, version);
   const tResult = checkTestCount(readmeText, testCount);

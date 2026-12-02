@@ -380,4 +380,20 @@ describe("check-readme-parity", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  for (const missing of ["VERSION", "TEST_COUNT", "README.md"]) {
+    it(`CLI: a missing ${missing} -> one FAIL line naming it, exit 1, no stack trace`, () => {
+      const root = makeFixtureRoot({ version: "1.0.0", testCount: 5, badgeVersion: "1.0.0", badgeCount: 5 });
+      try {
+        rmSync(join(root, missing));
+        const r = runCliAgainst(root);
+        assert.strictEqual(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+        assert.match(r.stderr, new RegExp(`check-readme-parity: FAIL — ${missing.replace(".", "\\.")} unreadable \\(ENOENT\\)`));
+        assert.doesNotMatch(r.stderr, /^\s+at /m);
+        assert.strictEqual(r.stderr.trim().split("\n").length, 1);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
 });

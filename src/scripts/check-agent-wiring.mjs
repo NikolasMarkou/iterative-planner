@@ -32,7 +32,8 @@
 //
 // --emit-edges [path] (opt-in): additionally serialize the cross-reference
 // edges the scan already verifies to a JSONL file (default
-// src/references/kg-edges.jsonl, resolved against repo root). An edge is a
+// src/references/kg-edges.jsonl, resolved against repo root; a relative path
+// you pass resolves against the current directory instead). An edge is a
 // verified-OK match of rules (a)(b)(c) — one {src, dst, type, line} object per
 // line, collected at the same pass points that feed `issues` (one enumeration,
 // two consumers). Deliberately excluded: rule (d) (file-level, no line/dst),
