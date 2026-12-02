@@ -339,6 +339,12 @@ function Invoke-Validate {
         if ($bsContent -notmatch "INDEX\.md") {
             $errors += "ERROR: bootstrap.mjs does not reference INDEX.md"
         }
+        if ($bsContent -notmatch [regex]::Escape('join(plansDir, "SYSTEM.md")')) {
+            $errors += "ERROR: bootstrap.mjs does not create SYSTEM.md"
+        }
+        if ($bsContent -notmatch [regex]::Escape('join(plansDir, "ANCHORS.md")')) {
+            $errors += "ERROR: bootstrap.mjs does not create ANCHORS.md"
+        }
     }
 
     # Verify agent definitions have required frontmatter

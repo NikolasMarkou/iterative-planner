@@ -231,6 +231,10 @@ validate:
 		(echo "ERROR: bootstrap.mjs does not reference LESSONS.md" && exit 1)
 	@grep -q "INDEX.md" src/scripts/bootstrap.mjs || \
 		(echo "ERROR: bootstrap.mjs does not reference INDEX.md" && exit 1)
+	@grep -qF 'join(plansDir, "SYSTEM.md")' src/scripts/bootstrap.mjs || \
+		(echo "ERROR: bootstrap.mjs does not create SYSTEM.md" && exit 1)
+	@grep -qF 'join(plansDir, "ANCHORS.md")' src/scripts/bootstrap.mjs || \
+		(echo "ERROR: bootstrap.mjs does not create ANCHORS.md" && exit 1)
 	@# Verify agent definitions have required frontmatter
 	@echo "Checking agent definitions..."
 	@if [ -d src/agents ]; then \
