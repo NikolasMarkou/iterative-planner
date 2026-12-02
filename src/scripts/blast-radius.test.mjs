@@ -1017,6 +1017,19 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
     } finally { removeTempDir(repo); removeTempDir(shim); }
   });
 
+  it("a timeout during the deleted-file diff yields radius:UNKNOWN(timeout), not not-tracked", POSIX_ONLY, () => {
+    const repo = makeTempDir();
+    const shim = shimDirWith('if [ "$1" = "diff" ]; then sleep 4; fi');
+    try {
+      writeFileSync(join(repo, "m.js"), "export const m = 1;\n");
+      commitAll(repo);
+      rmSync(join(repo, "m.js"));
+      const r = runWith(repo, shim, "m.js");
+      assert.equal(r.stdout.trim(), "radius:UNKNOWN(timeout)");
+      assert.equal(r.exitCode, 0);
+    } finally { removeTempDir(repo); removeTempDir(shim); }
+  });
+
   it("git grep AND the grep fallback both failing yields radius:UNKNOWN(grep-failed)", POSIX_ONLY, () => {
     const repo = makeTempDir();
     const shim = shimDirWith('if [ "$1" = "grep" ]; then exit 128; fi', "exit 2");

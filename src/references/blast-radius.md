@@ -95,6 +95,7 @@ Failure modes (all exit 0; informational):
 - The public-API pattern misses Python `async def` and `class`, CommonJS `module.exports` / `exports.x` and Go types and receiver methods.
 - A path outside the repo is scored as an untracked file instead of being refused.
 - Glob characters in a path (`pages/[id].tsx`) hide sibling files from the dependent count, and C-quoted non-ASCII names lose the test credit.
+- Before a repository's first commit, a staged file that was edited again scores only its staged lines, because `git diff HEAD` has nothing to compare against; the score is correct from the first commit on.
 
 These limitations are documented but not patched. Radius is **informative**, not authoritative.
 

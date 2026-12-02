@@ -454,7 +454,7 @@ if (!existsSync(filePath)) {
   // File may have been deleted as part of edit; still try to score from diff.
   // If git diff returns nothing, give up.
   const d = tryExecArgs("git", ["diff", "HEAD", "--numstat", "--", repoRel]);
-  if (!d) emitUnknown("not-tracked");
+  if (!d) emitUnknown(timedOut ? "timeout" : "not-tracked");
 }
 if (existsSync(filePath) && statSync(filePath).isDirectory()) emitUnknown("is-directory");
 if (existsSync(filePath) && isBinary(filePath)) emitUnknown("unreadable");
