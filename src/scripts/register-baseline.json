@@ -16,7 +16,7 @@
     "markers": 24
   },
   "src/agents/ip-boyscout.md": {
-    "ceiling": 1.26,
+    "ceiling": 1.24,
     "markers": 3
   },
   "src/agents/ip-executor.md": {
@@ -60,7 +60,7 @@
     "markers": 0
   },
   "src/references/convergence-metrics.md": {
-    "ceiling": 1.52,
+    "ceiling": 1.51,
     "markers": 1
   },
   "src/references/decision-anchoring.md": {
@@ -68,7 +68,7 @@
     "markers": 11
   },
   "src/references/file-formats.md": {
-    "ceiling": 6.61,
+    "ceiling": 6.59,
     "markers": 82
   },
   "src/references/planning-rigor.md": {
@@ -100,7 +100,7 @@
     "markers": 1
   },
   "src/scripts/modules/state-reflect.md": {
-    "ceiling": 3.08,
+    "ceiling": 3.07,
     "markers": 7
   }
 }

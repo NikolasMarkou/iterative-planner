@@ -184,7 +184,7 @@ All entry types accept `Anchor-Refs` as optional. For PIVOT entries that are 2nd
 | Simplification-check failure | Context, 6 Check Answers, Blocker Found (Y/N), Decision, Trade-off |
 | Devil's-Advocate (EXTENDED) | Context, Strongest Counter-argument, Why Pursuing Anyway, Decision, Trade-off |
 
-Every REFLECT-phase entry in `decisions.md` ends with the line `Metrics: pass N/M, new issues K, files planned P changed C`.
+The entry that closes an iteration's REFLECT in `decisions.md` ends with the line `Metrics: pass N/M, new issues K, files planned P changed C`. That is the `REFLECT` entry, or the `REFLECT → PIVOT` entry when REFLECT routes to a pivot, whichever is the last one written for that iteration. The worked examples below leave the line out for brevity.
 
 A parenthetical pass/attempt qualifier on any PHASE label (e.g. `REFLECT (pass 2)`) inherits the required-fields row of whichever base type it most resembles, rather than needing its own table row.
 
