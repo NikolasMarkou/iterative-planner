@@ -55,6 +55,8 @@ In `verification.md`, after Prediction Accuracy:
 | **Convergence score** | — | **+2.4** | **Converging** |
 ```
 
+The Previous column: PLAN reseeds `verification.md` each iteration, so copy it from the `Metrics:` line of the previous iteration's REFLECT entry in `decisions.md`.
+
 ### First Iteration
 Write "N/A — first iteration, no previous data to compare" in the table. The score becomes meaningful at iteration 2.
 

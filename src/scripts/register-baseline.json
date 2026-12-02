@@ -20,7 +20,7 @@
     "markers": 3
   },
   "src/agents/ip-executor.md": {
-    "ceiling": 7.39,
+    "ceiling": 7.34,
     "markers": 16
   },
   "src/agents/ip-explorer.md": {
@@ -28,11 +28,11 @@
     "markers": 0
   },
   "src/agents/ip-orchestrator.md": {
-    "ceiling": 8.74,
+    "ceiling": 8.67,
     "markers": 46
   },
   "src/agents/ip-plan-writer.md": {
-    "ceiling": 5.18,
+    "ceiling": 5.12,
     "markers": 5
   },
   "src/agents/ip-reviewer.md": {
@@ -40,7 +40,7 @@
     "markers": 6
   },
   "src/agents/ip-verifier.md": {
-    "ceiling": 6.84,
+    "ceiling": 6.75,
     "markers": 4
   },
   "src/commands/ip-dashboard.md": {
@@ -60,7 +60,7 @@
     "markers": 0
   },
   "src/references/convergence-metrics.md": {
-    "ceiling": 1.58,
+    "ceiling": 1.53,
     "markers": 1
   },
   "src/references/decision-anchoring.md": {
@@ -96,11 +96,11 @@
     "markers": 4
   },
   "src/scripts/modules/state-plan.md": {
-    "ceiling": 1.37,
+    "ceiling": 1.35,
     "markers": 1
   },
   "src/scripts/modules/state-reflect.md": {
-    "ceiling": 3.19,
+    "ceiling": 3.08,
     "markers": 7
   }
 }

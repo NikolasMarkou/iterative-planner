@@ -4,7 +4,7 @@ Three phases: Gate-In (gather context), Evaluate (verify + analyze), Gate-Out (d
 #### Phase 1: Gate-In (mandatory reads before any evaluation)
 1. Read `plan.md` — success criteria, verification strategy, assumptions, pre-mortem signals.
 2. Read `progress.md` — what was completed, what remains, what failed.
-3. Read `verification.md` — previous verification results (if iteration 2+). On re-entry after an interruption: a Criteria table with fewer rows than plan.md's Success Criteria, or a `findings/review-iter-N[-passM].md` missing its `## Verdict` line, is PARTIAL evidence from an interrupted verifier/reviewer — treat it as such and re-spawn rather than trusting file existence (for a reviewer, per the `-passM` naming rule; a re-spawned verifier just returns results — verification.md has no passM scheme).
+3. Read `verification.md` — results so far this iteration. PLAN reseeds the file each iteration, so the previous iteration's numbers (iteration 2+) come from the `Metrics:` line of its REFLECT entry in `decisions.md`. On re-entry after an interruption: a Criteria table with fewer rows than plan.md's Success Criteria, or a `findings/review-iter-N[-passM].md` missing its `## Verdict` line, is PARTIAL evidence from an interrupted verifier/reviewer — treat it as such and re-spawn rather than trusting file existence (for a reviewer, per the `-passM` naming rule; a re-spawned verifier just returns results — verification.md has no passM scheme).
 4. Read `findings.md` + relevant `findings/*` — check if EXECUTE discoveries contradict earlier findings. Note contradictions in `decisions.md`.
 5. Read `checkpoints/*` — know rollback options before deciding next transition. Note available restore points in `decisions.md` if transitioning to PIVOT.
 6. Read `decisions.md` — check 3-strike patterns, review previous REFLECT cycles (iteration 2+).
@@ -37,7 +37,7 @@ All seven reads are CORE. Do not evaluate until all are complete.
 
 #### Phase 3: Gate-Out (write + present)
 25. Write `verification.md` — complete Verdict section. 0 verified criteria (an empty or placeholder Verification Strategy) is FAIL-equivalent for the item-5 recommendation below: never recommend CLOSE on an empty Verification Strategy without calling it out explicitly.
-26. Write `decisions.md` — what happened, what was learned, root cause (if failure). Include Simplification Checks output.
+26. Write `decisions.md` — what happened, what was learned, root cause (if failure). Include Simplification Checks output. End the entry with one line, `Metrics: pass N/M, new issues K, files planned P changed C`, which the next iteration reads as its Previous column.
 27. Write `progress.md` — update status of all items.
 28. Write `state.md` — log evaluation summary, update transition.
 
@@ -55,7 +55,7 @@ All seven reads are CORE. Do not evaluate until all are complete.
 | Failure understood, new approach clear | → PIVOT |
 | Unknowns need investigation, or findings contradicted | → EXPLORE (update findings first) |
 
-> **Numbering a completion fix** (the → EXECUTE row above): the fix is a sub-step of the plan step it repairs, not a new step and not a new iteration. A fix to plan step 9 is `iter-1/step-9.1`; a second fix to that same step is `iter-1/step-9.2`; a fix to step 4 in the same round is `iter-1/step-4.1`. Mint that value before re-entering EXECUTE and put it in `state.md` as the current step, because the executor copies it straight into the changelog `step` field, which must always name a numbered step. Writing `iter-1/completion-fix` there instead fails the `step` grammar in `schema.mjs` and every line carrying it comes back as a `changelog-malformed` warning. The commit subject may read however is clearest; only the changelog field is checked.
+> **Numbering a completion fix** (the → EXECUTE row above): the fix is a sub-step of the plan step it repairs, not a new step and not a new iteration. A fix to plan step 9 is `iter-1/step-9.1`; a second fix to that same step is `iter-1/step-9.2`; a fix to step 4 in the same round is `iter-1/step-4.1`. Mint that number (`9.1`) before re-entering EXECUTE and put it in `state.md` as the current step. The executor builds the changelog `step` field, which must always name a numbered step, as `iter-1/step-9.1` from `## Iteration:` and that number, and a Fix Attempts line reads `- Step 9.1, attempt 1: ...`, never `- Step iter-1/step-9.1, ...`, which the pre-step gate does not count. Writing `iter-1/completion-fix` there instead fails the `step` grammar in `schema.mjs` and every line carrying it comes back as a `changelog-malformed` warning. The commit subject may read however is clearest; only the changelog field is checked.
 
 > **Before re-entering EXECUTE** (the → EXECUTE row above, OR a user "continue" past a leash hit): run `node <skill-path>/scripts/bootstrap.mjs reset-attempts`. The leash counter must not carry into the re-entry, or EXECUTE's pre-step gate re-trips `leash-cap` on the stale count before any spawn (mirrors the PIVOT reset; this is the "user direction" reset the Autonomy Leash names).
 
