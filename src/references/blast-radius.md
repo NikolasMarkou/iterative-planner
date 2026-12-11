@@ -75,7 +75,7 @@ Failure modes (all exit 0; informational):
 - File not on disk and not in the diff (deleted prior, never existed) → `radius:UNKNOWN(not-tracked)`
 - Target path is a directory → `radius:UNKNOWN(is-directory)`
 - No file argument supplied → `radius:UNKNOWN(no-file-arg)`
-- Scan hit the time limit → `radius:UNKNOWN(timeout)`
+- Scan hit the time limit → `radius:UNKNOWN(timeout)`. Each git or grep call gets 1500 ms; on a large repo, set `IP_BLAST_RADIUS_TIMEOUT_MS` to a larger whole number of milliseconds (0, negative or non-numeric values are ignored).
 - Reverse-dependency search failed (git grep and grep both) → `radius:UNKNOWN(grep-failed)`
 
 ## Limitations (known false negatives)

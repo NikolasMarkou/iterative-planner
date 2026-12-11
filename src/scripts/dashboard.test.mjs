@@ -40,6 +40,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   attribute,
+  checkVerdict,
   createDashboard,
   defaultOut,
   fmtN,
@@ -63,6 +64,8 @@ import {
   parseVerification,
   phaseCode,
   projectSlug,
+  parseStatus,
+  readPlanCommits,
   readPointer,
   scanFile,
   sessionsOf,
@@ -73,6 +76,7 @@ import {
   transcriptFiles,
   waitingOnYou,
 } from "./dashboard.mjs";
+import { PLAN_TEMPLATES } from "./bootstrap.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, "dashboard.mjs");
@@ -249,6 +253,18 @@ test("parseChangelog: a reason containing ' | ' stays whole (shared 8-field spli
 test("parseVerification: one row per criterion with its result and evidence", () => {
   const rows = parseVerification("## Criteria Verification\n| # | Criterion (from plan.md) | Method | Command/Action | Result | Evidence |\n|---|---|---|---|---|---|\n| 1 | Tests pass | Automated | `npm test` | PASS | 4/4 passed |\n| 2 | Lint | Automated | `lint` | FAIL | exit 1 |\n## Additional Checks\n| 3 | not a criterion | x | y | PASS | z |\n");
   assert.deepEqual(rows.map((r) => [r.n, r.criterion, r.result, r.evidence]), [["1", "Tests pass", "PASS", "4/4 passed"], ["2", "Lint", "FAIL", "exit 1"]]);
+});
+
+test("parseVerification: a pipe inside a code span or an escaped pipe stays in its cell (D2), and the row counts as a pass", () => {
+  const head = "## Criteria Verification\n| # | Criterion (from plan.md) | Method | Command/Action | Result | Evidence |\n|---|---|---|---|---|---|\n";
+  const rows = parseVerification(head + "| 1 | count lines | Automated | `grep x f | wc -l` | PASS | 3 lines |\n| 2 | count again | Automated | `grep x f \\| wc -l` | PASS | 3 lines |\n| 3 | empty cells keep their place | Manual | | PENDING | |\n");
+  assert.deepEqual(rows.map((r) => [r.n, r.result, r.evidence]), [["1", "PASS", "3 lines"], ["2", "PASS", "3 lines"], ["3", "PENDING", ""]]);
+  const fx = makeFixture();
+  try {
+    writeFileSync(join(fx.plans, A, "verification.md"), "# Verification\n\n" + head + "| 1 | count lines | Automated | `grep x f | wc -l` | PASS | 3 lines |\n| 2 | Lint clean | Automated | `npm run lint` | FAIL | exit 1 |\n");
+    dashFor(fx).generate();
+    assert.deepEqual(readData(fx).plans.find((p) => p.name === A).checks, { pass: 1, total: 2 });
+  } finally { fx.cleanup(); }
 });
 
 test("splitLabel: a 'Phase N —' label splits into kicker, title and note; others pass through", () => {
@@ -1741,5 +1757,448 @@ test("a symlink inside a plan directory is neither listed nor read into the page
     const all = snapshot(dirname(fx.out));
     assert.ok(Object.keys(all).length > 3, "anti-vacuity: the dashboard wrote files");
     for (const [name, body] of Object.entries(all)) assert.ok(!body.includes("TOPSECRETMARK"), `symlink target leaked into ${name}`);
+  } finally { fx.cleanup(); }
+});
+
+// ---------- readPlanCommits: one plan's commits and its squash, from synthetic `git log` text ----------
+// Format: %x1e%h%x1f%P%x1f%cI%x1f%s%x1f%b, the exact format gitInfo asks git for.
+const SQ_PLAN = "plan-2026-01-10T090000-aaaaaaaa";
+const rec = (h, parents, iso, subject, body = "") => `\x1e${h}\x1f${parents}\x1f${iso}\x1f${subject}\x1f${body}\n`;
+const tagA = (p) => `[plan-2026-01-10-aaaaaaaa/${p}]`;
+const byHash = (r) => Object.fromEntries(r.planCommits.map((c) => [c.hash, c]));
+
+test("readPlanCommits: the squash-plan.mjs shape is a squash; only the commits its body lists get `into`", () => {
+  const body = [
+    "Squashed 2 commits of plan-2026-01-10T090000-aaaaaaaa:", "",
+    `- ${tagA("iter-1/step-1")} Create service (was 1111111)`,
+    "  original body line",
+    `  - ${tagA("iter-1/step-9")} an indented body line is never a row (was 9999999)`,
+    `- ${tagA("iter-1/step-2")} Migrate (was 2222222)`, "",
+    "Plan: plan-2026-01-10T090000-aaaaaaaa", "Squashed-From: 0000000..2222222", "",
+  ].join("\n");
+  const raw = rec("5a5a5a5", "0000000", "2026-01-10T12:30:00Z", "[plan-2026-01-10-aaaaaaaa] Phase 1", body)
+    + rec("1111111", "0000000", "2026-01-10T10:00:00Z", `${tagA("iter-1/step-1")} Create service`)
+    + rec("4444444", "2222222", "2026-01-10T09:00:00Z", `${tagA("iter-1/step-0")} not listed by the squash`);
+  const r = readPlanCommits(raw, SQ_PLAN);
+  assert.deepEqual(r.squash, { hash: "5a5a5a5", ms: Date.parse("2026-01-10T12:30:00Z"), title: "Phase 1", count: 2 });
+  const c = byHash(r);
+  assert.equal(c["1111111"].into, "5a5a5a5", "a listed, still reachable original is covered");
+  assert.equal(c["2222222"].into, "5a5a5a5", "a listed original that is gone is rebuilt from the row");
+  assert.equal(c["2222222"].title, "Migrate");
+  assert.equal(c["4444444"].into, undefined, "a commit the body does not list is not covered");
+  assert.equal(r.planCommits.length, 3);
+  assert.ok(!r.planCommits.some((x) => x.step === "9"), "indented body lines are not rows");
+  assert.ok(!r.planCommits.some((x) => x.hash === "5a5a5a5"), "the squash itself is not a plan commit");
+  assert.ok(!r.planCommits.some((x) => "listed" in x), "no unused fields");
+});
+
+test("readPlanCommits: a GitHub-style `* [plan-...]` body on a single-parent commit is a squash", () => {
+  const body = `* ${tagA("iter-1/step-1")} Create service\n\n* ${tagA("iter-1/step-2")} Migrate\n`;
+  const r = readPlanCommits(rec("6b6b6b6", "0000000", "2026-01-10T12:30:00Z", "Phase 1 (#7)", body), SQ_PLAN);
+  assert.equal(r.squash?.hash, "6b6b6b6");
+  assert.equal(r.squash.title, "Phase 1 (#7)");
+  assert.equal(r.squash.count, 2);
+  assert.deepEqual(r.planCommits.map((c) => [c.hash, c.step, c.into]), [["6b6b6b6", "2", "6b6b6b6"], ["6b6b6b6", "1", "6b6b6b6"]],
+    "rows without `(was ...)` carry the squash hash, newest (last listed) first");
+});
+
+test("readPlanCommits: a merge whose body repeats step subjects is not a squash, and nothing gets `into`", () => {
+  const body = `* ${tagA("iter-1/step-1")} Create service\n- ${tagA("iter-1/step-2")} Migrate (was 2222222)\nPlan: ${SQ_PLAN}\n`;
+  const raw = rec("7c7c7c7", "1111111 8888888", "2026-01-10T12:30:00Z", "Merge pull request #7 from x/y", body)
+    + rec("1111111", "0000000", "2026-01-10T10:00:00Z", `${tagA("iter-1/step-1")} Create service`);
+  const r = readPlanCommits(raw, SQ_PLAN);
+  assert.equal(r.squash, null);
+  assert.deepEqual(r.planCommits.map((c) => [c.hash, c.into]), [["1111111", undefined]]);
+  // A root commit (no parent) is never a squash either.
+  assert.equal(readPlanCommits(rec("7c7c7c7", "", "2026-01-10T12:30:00Z", "init", body), SQ_PLAN).squash, null);
+});
+
+test("readPlanCommits: a step committed after the squash is not covered; counts use the squash's own rows", () => {
+  const body = `- ${tagA("iter-1/step-1")} Create service (was 1111111)\n- ${tagA("iter-1/step-2")} Migrate (was 2222222)\n\nPlan: ${SQ_PLAN}\n`;
+  const raw = rec("3333333", "5a5a5a5", "2026-01-10T13:00:00Z", `${tagA("iter-1/step-2.1")} fix after the squash`)
+    + rec("5a5a5a5", "0000000", "2026-01-10T12:30:00Z", "[plan-2026-01-10-aaaaaaaa] Phase 1", body);
+  const r = readPlanCommits(raw, SQ_PLAN);
+  assert.equal(r.squash.count, 2);
+  assert.equal(r.planCommits.length, 3);
+  assert.equal(r.planCommits[0].hash, "3333333", "newest first");
+  assert.equal(r.planCommits[0].into, undefined);
+});
+
+test("readPlanCommits: a `(was ...)` hash keeps its written length whatever core.abbrev printed", () => {
+  const body = `- ${tagA("iter-1/step-1")} One (was abcdef1)\n- ${tagA("iter-1/step-2")} Two (was 1234567)\n- ${tagA("iter-1/step-3")} Three (was fedcba9)\n\nPlan: ${SQ_PLAN}\n`;
+  const raw = rec("5a5a5", "00000", "2026-01-10T12:30:00Z", "[plan-2026-01-10-aaaaaaaa] Phase 1", body) // core.abbrev=5
+    + rec("abcde", "00000", "2026-01-10T10:00:00Z", `${tagA("iter-1/step-1")} One`)
+    + rec("123456789ab", "00000", "2026-01-10T10:30:00Z", `${tagA("iter-1/step-2")} Two`);
+  const c = byHash(readPlanCommits(raw, SQ_PLAN));
+  assert.equal(c.abcde.into, "5a5a5", "a 5-char %h is matched by prefix");
+  assert.equal(c["123456789ab"].into, "5a5a5", "an 11-char %h is matched by prefix");
+  assert.equal(c.fedcba9?.into, "5a5a5", "an unreachable row keeps the 7 characters it was written with");
+  assert.deepEqual(Object.keys(c).sort(), ["123456789ab", "abcde", "fedcba9"]);
+});
+
+test("readPlanCommits: D6 shapes are all read; non-step plan tags are commits with no step", () => {
+  const shapes = [
+    ["iter-1/step-3R", "1", "3R"], ["iter-1/step-4R2", "1", "4R2"], ["iter-1/step-6.1+7.1+8.1", "1", "6.1+7.1+8.1"],
+    ["iter-1/step-2..5", "1", "2..5"], ["iter-2/step-10", "2", "10"],
+    ["close", "", ""], ["iter-2/close", "", ""], ["iter-1/completion-fix", "", ""], ["completion-fix-2", "", ""], ["final-sync", "", ""],
+  ];
+  let raw = "";
+  shapes.forEach(([p], i) => { raw += rec(`a${i}a${i}a${i}a`, "0000000", `2026-01-10T1${i}:00:00Z`, `${tagA(p)} shape ${i}`); });
+  raw += rec("b0b0b0b", "0000000", "2026-01-09T10:00:00Z", "[plan-2026-01-10-190354-aaaaaaaa/iter-1/step-1] kept time segment");
+  raw += rec("b1b1b1b", "0000000", "2026-01-09T09:00:00Z", "[plan_2026-01-10_aaaaaaaa/iter-1/step-2] legacy id");
+  raw += rec("c0c0c0c", "0000000", "2026-01-09T08:00:00Z", "[plan-2026-01-10-bbbbbbbb/iter-1/step-1] another plan");
+  raw += rec("c1c1c1c", "0000000", "2026-01-09T07:00:00Z", "fix: mention plan-2026-01-10-aaaaaaaa/iter-1/step-1 in prose");
+  const r = readPlanCommits(raw, SQ_PLAN);
+  assert.equal(r.squash, null);
+  assert.equal(r.planCommits.length, shapes.length + 2, "every tag of this plan counts; another plan and prose do not");
+  const got = new Map(r.planCommits.map((c) => [c.path, c]));
+  for (const [p, iter, step] of shapes) {
+    assert.ok(got.has(p), p);
+    assert.equal(got.get(p).iter, iter, p);
+    assert.equal(got.get(p).step, step, p);
+  }
+  assert.equal(got.get("close").title, "shape 5");
+});
+
+test("readPlanCommits: rows of an older squash keep their own `into`; a row a newer squash repeats is kept once", () => {
+  const older = `- ${tagA("iter-1/step-1")} One (was 1111111)\n- ${tagA("iter-1/step-2")} Two (was 2222222)\n\nPlan: ${SQ_PLAN}\n`;
+  const newer = `- ${tagA("iter-1/step-2")} Two (was 2222222)\n- ${tagA("iter-1/step-3")} Three (was 3333333)\n\nPlan: ${SQ_PLAN}\n`;
+  const raw = rec("e2e2e2e", "0000000", "2026-01-12T10:00:00Z", "[plan-2026-01-10-aaaaaaaa] Second", newer)
+    + rec("e1e1e1e", "0000000", "2026-01-11T10:00:00Z", "[plan-2026-01-10-aaaaaaaa] First", older);
+  const r = readPlanCommits(raw, SQ_PLAN);
+  assert.equal(r.squash.hash, "e2e2e2e", "the newest squash is the plan's squash");
+  assert.equal(r.squash.count, 2);
+  assert.deepEqual(r.planCommits.map((c) => [c.hash, c.into]).sort(), [["1111111", "e1e1e1e"], ["2222222", "e2e2e2e"], ["3333333", "e2e2e2e"]]);
+});
+
+test("readPlanCommits: a `Plan:` trailer naming another plan, or a step-tagged subject, is never this plan's squash", () => {
+  const body = `- ${tagA("iter-1/step-1")} One (was 1111111)\n\nPlan: plan-2025-03-01T080000-aaaaaaaa\n`;
+  assert.equal(readPlanCommits(rec("f1f1f1f", "0000000", "2026-01-10T12:00:00Z", "[plan-2025-03-01-aaaaaaaa] Other", body), SQ_PLAN).squash, null);
+  const stepBody = `- ${tagA("iter-1/step-1")} One (was 1111111)\n`;
+  const r = readPlanCommits(rec("f2f2f2f", "0000000", "2026-01-10T12:00:00Z", "[plan-2026-01-10-bbbbbbbb/iter-1/step-4] other plan's step", stepBody), SQ_PLAN);
+  assert.equal(r.squash, null);
+  assert.deepEqual(r.planCommits, []);
+  // Quoting a step subject in prose, not as a column-0 bullet, is not a squash.
+  assert.equal(readPlanCommits(rec("f3f3f3f", "0000000", "2026-01-10T12:00:00Z", "docs", `see ${tagA("iter-1/step-1")} One\n`), SQ_PLAN).squash, null);
+  assert.deepEqual(readPlanCommits("garbage", SQ_PLAN), { planCommits: [], squash: null });
+  assert.deepEqual(readPlanCommits(rec("f4f4f4f", "0000000", "x", tagA("iter-1/step-1")), "not-a-plan"), { planCommits: [], squash: null });
+});
+
+test("plan page, dock, overview card and data.json agree on a squash read from git", POSIX, () => {
+  const fx = makeFixture();
+  const saved = process.env.PATH;
+  try {
+    // A stand-in `git` on PATH answers `log` with synthetic text and fails everything else (no real repo here).
+    const bin = join(fx.root, "bin"), log = join(fx.root, "log.txt");
+    mkdirSync(bin);
+    const body = `- ${tagA("iter-1/step-1")} Create TokenService (was 1111111)\n- ${tagA("iter-1/step-2")} Migration script (was 2222222)\n\nPlan: ${A}\n`;
+    writeFileSync(log, rec("3333333", "5a5a5a5", "2026-01-10T13:00:00Z", `${tagA("iter-1/step-2.1")} fix after the squash`)
+      + rec("5a5a5a5", "0000000", "2026-01-10T12:30:00Z", "[plan-2026-01-10-aaaaaaaa] Phase 1 <b>done</b>", body)
+      + rec("1111111", "0000000", "2026-01-10T10:00:00Z", `${tagA("iter-1/step-1")} Create TokenService`));
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nfor a in "$@"; do [ "$a" = log ] && exec cat '${log}'; done\nexit 1\n`);
+    chmodSync(join(bin, "git"), 0o755);
+    rmSync(join(fx.plans, A, "summary.md")); // with no summary, a closed plan shows its signals ("Where it stopped")
+    process.env.PATH = `${bin}:${saved}`;
+    dashFor(fx).generate();
+    const page = planPage(fx, A);
+    assert.match(page, /<dt>Commits<\/dt><dd>3<small> \(2 → 1\)<\/small><\/dd>/, "KPI: 3 commits known, the squash's own 2 rows → 1");
+    assert.match(page, /<dt>Commits<\/dt><dd>3 \(2 → 1\)<\/dd>/, "the dock shows the same figure");
+    assert.match(page, /data-tip="Squashed after close\. This step was commit 1111111">5a5a5a5<\/code>/, "step 1 shows the squash");
+    assert.match(page, /data-tip="Squashed after close\. This step was commit 2222222">5a5a5a5<\/code>/, "step 2 rebuilt from its row");
+    assert.match(page, /<div class="sr"><code>3333333<\/code>/, "the later step's row keeps its own hash, with no tooltip");
+    assert.ok(!page.includes("This step was commit 3333333"), "a commit made after the squash is not labelled squashed");
+    assert.match(page, /2 squashed into<\/span> <code>5a5a5a5<\/code>/);
+    assert.match(page, /Squashed into<\/span>.*2 commits/);
+    assert.match(page, /Last commit<\/span><div><code>3333333<\/code>/, "the uncovered newest commit is still the last commit");
+    assert.ok(!page.includes("<b>done</b>"), "the squash title goes through inline()/esc()");
+    const index = readFileSync(join(dirname(fx.out), "dashboard", "index.html"), "utf8");
+    assert.match(index, /<dt>Commits<\/dt><dd>3 \(2 → 1\)<\/dd>/, "the overview card matches the plan page");
+    const data = readData(fx).plans.find((p) => p.name === A);
+    assert.deepEqual(data.squash, { hash: "5a5a5a5", from: 2 });
+    assert.equal(readData(fx).plans.find((p) => p.name === B).squash, null);
+  } finally { process.env.PATH = saved; fx.cleanup(); }
+});
+
+// ---------- display fixes: history comments, document comments, check verdicts, timeline times, --plan, ledgers ----------
+test("parseState: comments are blanked, not cut at: a backticked `<!--` and entries below the template comment stay (D1)", () => {
+  const s = parseState([
+    "# Current State: CLOSE", "## Transition History:", "- INIT → EXPLORE (task started)",
+    "- EXPLORE → PLAN (the `<!--` in a reason is text, 2026-01-10T09:30:00Z)", "- PLAN → EXECUTE (2026-01-10T10:00:00Z)",
+    "<!-- When logging EXPLORE → PLAN, add Exploration Confidence:", "- EXPLORE → PLAN (example only)", "-->",
+    "- SPAWN ip-executor slug=step-1 started 2026-01-10T10:01:00Z", "- REFLECT → CLOSE (bootstrap close)", "",
+    "## Notes", "- not history", "",
+  ].join("\n"));
+  assert.deepEqual(s.hist.map((h) => h.text), [
+    "INIT → EXPLORE (task started)", "EXPLORE → PLAN (the `<!--` in a reason is text, 2026-01-10T09:30:00Z)", "PLAN → EXECUTE (2026-01-10T10:00:00Z)",
+    "SPAWN ip-executor slug=step-1 started 2026-01-10T10:01:00Z", "REFLECT → CLOSE (bootstrap close)",
+  ], "the commented example is dropped, the close line below the comment is kept, the next ## section is not history");
+  assert.equal(s.visits.CLOSE, 1);
+  assert.equal(s.visits.PLAN, 1, "the commented example is no phase visit");
+});
+
+test("markdown: a backticked `<!--` and a later backticked `-->` do not swallow the decision between them (D4)", () => {
+  const src = "# Decision Log\n<!-- schema example\n## D-099 | PLAN | x\n-->\n\n## D-001 | PLAN | 2026-01-01\n**Decision**: a bare `<!--` is the bug.\n\n## D-002 | PLAN | 2026-01-02\n**Decision**: keep me.\n\n## D-003 | PLAN | 2026-01-03\n**Decision**: and `-->` closes nothing.\n";
+  const { html, toc } = mdToHtml(src);
+  assert.deepEqual(toc.map((x) => x.id), ["D-001", "D-002", "D-003"], "the real comment is gone, all three decisions stay");
+  assert.match(html, /keep me\./);
+  assert.match(html, /<code>&lt;!--<\/code>/);
+  assert.ok(!/D-099/.test(html), "a real comment is still removed");
+  const fx = makeFixture();
+  try {
+    writeFileSync(join(fx.plans, A, "decisions.md"), src);
+    dashFor(fx).generate();
+    const doc = readFileSync(join(dirname(fx.out), "dashboard", "p", A, "decisions.html"), "utf8");
+    assert.ok(doc.includes('id="D-002"') && doc.includes("keep me."), "the document page keeps D-002");
+  } finally { fx.cleanup(); }
+});
+
+test("checkVerdict: only the leading PASS, FAIL or PENDING word counts, whatever the case, a note after it is allowed (D3)", () => {
+  const got = ["PASS", "pass", "PASS (note, D-012)", " FAIL", "FAIL (was PASS in iter 1)", "Pending", "BYPASSED", "not passing", "PASSED", "SKIPPED", "", undefined]
+    .map((r) => checkVerdict(r));
+  assert.deepEqual(got, ["PASS", "PASS", "PASS", "FAIL", "FAIL", "PENDING", "", "", "", "", "", ""]);
+});
+
+test("generate: `FAIL (was PASS in iter 1)` is a fail and `BYPASSED` is no pass, on the page, in data.json and in the attention list (D3)", () => {
+  const fx = makeFixture();
+  try {
+    const page = reflectPage(fx, { rows: ["PASS", "FAIL (was PASS in iter 1)", "BYPASSED", "PASS (note, D-012)"] });
+    const list = page.match(/<ul class="checks">[\s\S]*?<\/ul>/)[0];
+    const got = [...list.matchAll(/<span class="res (\w+)">(?:(?!<\/span>)[\s\S])*?<b>([^<]*)<\/b><\/span>/g)].map((m) => `${m[1]}:${m[2]}`);
+    assert.deepEqual(got, ["ok:Pass", "bad:Fail", "na:BYPASSED", "ok:Pass"]);
+    assert.deepEqual(readData(fx).plans.find((p) => p.name === B).checks, { pass: 2, total: 4 });
+    assert.match(page, /<b>Checks failed<\/b><p>1 FAIL<\/p>/, "one fail, not two: `BYPASSED` has no FAIL word and the was-PASS row is not also a pass");
+  } finally { fx.cleanup(); }
+});
+
+test("generate: timeline note lines show their time, and a time in its own parentheses leaves no residue (D5)", () => {
+  const fx = makeFixture();
+  try {
+    const page = reflectPage(fx, { hist: [
+      "SPAWN ip-verifier slug=reflect started 2026-01-11T10:05:00Z",
+      "HYGIENE SKIP (2026-01-11T10:06:00Z): docs only",
+      "REFLECT: awaiting user (2026-01-11T10:07:00Z)",
+      "REFLECT → CLOSE (bootstrap close, 2026-01-11T10:08:00Z)",
+    ] });
+    const tl = page.match(/<ol class="tl">([\s\S]*?)<\/ol>/)[1];
+    const items = [...tl.matchAll(/<li class="(\w+)">[\s\S]*?<p>([\s\S]*?)<\/p>/g)].map((m) => [m[1], m[2].replace(/<time data-ms="(\d+)">[^<]*<\/time>/g, (_, ms) => `@${new Date(Number(ms)).toISOString()}`)]);
+    assert.deepEqual(items.slice(0, 4), [
+      ["tr", "bootstrap close"],
+      ["note", 'REFLECT: awaiting user <span class="muted">@2026-01-11T10:07:00.000Z</span>'],
+      ["note", 'HYGIENE SKIP: docs only <span class="muted">@2026-01-11T10:06:00.000Z</span>'],
+      ["note", 'SPAWN ip-verifier slug=reflect started <span class="muted">@2026-01-11T10:05:00.000Z</span>'],
+    ]);
+    assert.match(tl, /<span class="tl-h">REFLECT → CLOSE<\/span> <span class="muted"><time data-ms="1768126080000">/, "a transition keeps its time beside its heading");
+  } finally { fx.cleanup(); }
+});
+
+test("parseState and generate: a SQUASH line below the template comment and bootstrap's close line is the last entry, shown with its time (D1, D5)", () => {
+  // The real template comment (from bootstrap's own state template), then the lines `close` and squash-plan append below it.
+  const comment = PLAN_TEMPLATES.state.slice(PLAN_TEMPLATES.state.indexOf("<!--")).trimEnd();
+  const squash = `SQUASH (2026-01-10T12:05:00Z): 3 commits 1111111..2222222 into 3333333; originals kept at refs/plans/${A}`;
+  const text = [
+    "# Current State: CLOSE", "## Iteration: 1", "## Current Plan Step: N/A",
+    "## Last Transition: REFLECT → CLOSE (bootstrap close, 2026-01-10T12:00:00Z)",
+    "## Transition History:", "- INIT → EXPLORE (task started)", "- REFLECT → CLOSE (verified, 2026-01-10T11:59:00Z)",
+    comment, "- REFLECT → CLOSE (bootstrap close, 2026-01-10T12:00:00Z)", `- ${squash}`, "",
+  ].join("\n");
+  const s = parseState(text);
+  assert.deepEqual(s.hist.map((h) => h.text).slice(-3), [
+    "REFLECT → CLOSE (verified, 2026-01-10T11:59:00Z)", "REFLECT → CLOSE (bootstrap close, 2026-01-10T12:00:00Z)", squash,
+  ], "the SQUASH line is the last entry, its text intact; the template comment adds nothing");
+  const fx = makeFixture();
+  try {
+    writeFileSync(join(fx.plans, A, "state.md"), text);
+    dashFor(fx).generate();
+    const tl = planPage(fx, A).match(/<ol class="tl">([\s\S]*?)<\/ol>/)[1];
+    const first = tl.match(/<li class="(\w+)">([\s\S]*?)<\/li>/);
+    assert.equal(first[1], "note", "newest first: the SQUASH line heads the timeline as a note");
+    assert.ok(!/tl-h/.test(first[2]), "a note has no arrow heading");
+    const p = first[2].match(/<p>([\s\S]*?)<\/p>/)[1].replace(/<time data-ms="(\d+)">[^<]*<\/time>/g, (_, ms) => `@${new Date(Number(ms)).toISOString()}`);
+    assert.equal(p, `SQUASH: 3 commits 1111111..2222222 into 3333333; originals kept at refs/plans/${A} <span class="muted">@2026-01-10T12:05:00.000Z</span>`);
+  } finally { fx.cleanup(); }
+});
+
+test("parseState and generate: the SQUASH RESULT line squash-plan.mjs writes after its SQUASH line is a note with its time, never a transition, and adds no phase visit", () => {
+  const squash = `SQUASH (2026-01-10T12:05:00Z): 3 commits 1111111..2222222 into 3333333; originals kept at refs/plans/${A}`;
+  const result = "SQUASH RESULT (2026-01-10T12:05:01Z): SQUASH:OK 3333333 replaces 3 commits 1111111..2222222 on main";
+  const head = [
+    "# Current State: CLOSE", "## Iteration: 1", "## Current Plan Step: N/A",
+    "## Last Transition: REFLECT → CLOSE (bootstrap close, 2026-01-10T12:00:00Z)",
+    "## Transition History:", "- INIT → EXPLORE (task started)", "- REFLECT → CLOSE (bootstrap close, 2026-01-10T12:00:00Z)", `- ${squash}`,
+  ];
+  const text = [...head, `- ${result}`, ""].join("\n");
+  const s = parseState(text);
+  assert.deepEqual(s.hist.map((h) => h.text).slice(-2), [squash, result], "the RESULT line is the last entry, its text intact");
+  assert.deepEqual(s.visits, parseState([...head, ""].join("\n")).visits, "the RESULT line adds no phase visit");
+  const fx = makeFixture();
+  try {
+    writeFileSync(join(fx.plans, A, "state.md"), text);
+    dashFor(fx).generate();
+    const tl = planPage(fx, A).match(/<ol class="tl">([\s\S]*?)<\/ol>/)[1];
+    const [first, second] = [...tl.matchAll(/<li class="(\w+)">([\s\S]*?)<\/li>/g)];
+    assert.equal(first[1], "note", "newest first: the RESULT line heads the timeline as a note");
+    assert.ok(!/tl-h/.test(first[2]), "a note has no arrow heading");
+    const p = first[2].match(/<p>([\s\S]*?)<\/p>/)[1].replace(/<time data-ms="(\d+)">[^<]*<\/time>/g, (_, ms) => `@${new Date(Number(ms)).toISOString()}`);
+    assert.equal(p, 'SQUASH RESULT: SQUASH:OK 3333333 replaces 3 commits 1111111..2222222 on main <span class="muted">@2026-01-10T12:05:01.000Z</span>');
+    assert.equal(second[1], "note", "the SQUASH line below it stays a note");
+  } finally { fx.cleanup(); }
+});
+
+test("CLI and createDashboard: --plan naming no plan is a bad argument (exit 2, reason and usage, nothing written); a real id is used", () => {
+  const fx = makeFixture();
+  try {
+    const typo = "plan-2026-01-11T080000-bbbbbbbX";
+    const r = spawnSync(process.execPath, [SCRIPT, "--no-usage", "--out", fx.out, "--plan", typo], { cwd: fx.repo, encoding: "utf8" });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, new RegExp(`^dashboard: --plan ${typo} names no plan`));
+    assert.match(r.stderr, /Usage: node dashboard\.mjs/);
+    assert.equal(r.stdout, "");
+    assert.ok(!existsSync(fx.out), "nothing written");
+    assert.throws(() => dashFor(fx, { pinned: typo }).generate(), (e) => e.code === "EDASHBOARD" && e.badArg === true);
+    dashFor(fx, { pinned: A }).generate();
+    assert.match(readFileSync(fx.out, "utf8"), /Phase 1/, "a pinned closed plan is the live page");
+  } finally { fx.cleanup(); }
+});
+
+test("ledgers: plans/LESSONS-archive.md gets a page and a link after Lessons when it exists, and nothing when it does not", () => {
+  const fx = makeFixture();
+  try {
+    const site = join(dirname(fx.out), "dashboard");
+    dashFor(fx).generate();
+    assert.ok(!existsSync(join(site, "ledger", "LESSONS-archive.html")));
+    assert.ok(!readFileSync(join(site, "index.html"), "utf8").includes("Lessons archive"));
+    writeFileSync(join(fx.plans, "LESSONS-archive.md"), "# Lessons archive\n- an old lesson [close: x]\n");
+    dashFor(fx).generate();
+    assert.match(readFileSync(join(site, "ledger", "LESSONS-archive.html"), "utf8"), /an old lesson/);
+    const index = readFileSync(join(site, "index.html"), "utf8");
+    const at = (s) => index.indexOf(s);
+    assert.ok(at(">Lessons<") > -1 && at(">Lessons<") < at(">Lessons archive<") && at(">Lessons archive<") < at(">All findings<"), "listed after Lessons, before All findings");
+  } finally { fx.cleanup(); }
+});
+
+// ---------- parseStatus: `git status --porcelain=v1 -z -b` output ----------
+test("parseStatus: unquoted names, the source field after R or C skipped, every branch header shape", () => {
+  const raw = "## main...origin/main [ahead 1]\0R  new name.txt\0old name.txt\0C  copy.txt\0orig.txt\0 M a.txt\0?? café.txt\0RM moved.txt\0was.txt\0 D gone.txt\0";
+  assert.deepEqual(parseStatus(raw), {
+    branch: "main",
+    entries: [
+      { code: "R", file: "new name.txt" }, { code: "C", file: "copy.txt" }, { code: "M", file: "a.txt" },
+      { code: "??", file: "café.txt" }, { code: "RM", file: "moved.txt" }, { code: "D", file: "gone.txt" },
+    ],
+  });
+  assert.equal(parseStatus("## No commits yet on trunk\0").branch, "trunk");
+  assert.equal(parseStatus("## HEAD (no branch)\0 M a.txt\0").branch, "HEAD (no branch)");
+  assert.deepEqual(parseStatus("?? ## not a header\0"), { branch: "", entries: [{ code: "??", file: "## not a header" }] }, "only the first field is a header");
+  assert.deepEqual(parseStatus(""), { branch: "", entries: [] });
+  assert.deepEqual(parseStatus(undefined), { branch: "", entries: [] });
+});
+
+// ---------- real git: a throwaway repo, isolated from the developer's git config ----------
+// Its own HOME (a .gitconfig with user, init.defaultBranch main, commit.gpgsign false), GIT_CONFIG_NOSYSTEM=1 and no
+// inherited GIT_* variables, for the git calls the test makes, for squash-plan.mjs, and (swapped into process.env
+// around generate()) for the dashboard's own git calls.
+const SQUASH_SCRIPT = join(HERE, "squash-plan.mjs");
+function gitFixture() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "dash-git-")));
+  const home = join(root, "home"), repo = join(root, "repo");
+  mkdirSync(home); mkdirSync(repo);
+  writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Test Runner\n\temail = runner@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n");
+  const set = { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), GIT_CONFIG_NOSYSTEM: "1" };
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))), ...set };
+  const fx = {
+    root, repo, env, out: join(root, "out", "dashboard.html"),
+    git(...args) {
+      const r = spawnSync("git", args, { cwd: repo, env, encoding: "utf8" });
+      if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+      return r.stdout;
+    },
+    write(rel, s) { mkdirSync(dirname(join(repo, rel)), { recursive: true }); writeFileSync(join(repo, rel), s); },
+    commit(subject, files) {
+      for (const [f, s] of Object.entries(files)) fx.write(f, s);
+      fx.git("add", "-f", "--", ...Object.keys(files));
+      fx.git("commit", "-q", "-m", subject);
+      return fx.git("rev-parse", "--short", "HEAD").trim();
+    },
+    /** Run fn with this fixture's git environment in process.env, restored afterwards. */
+    inEnv(fn) {
+      const saved = { ...process.env };
+      for (const k of Object.keys(process.env)) if (k.startsWith("GIT_")) delete process.env[k];
+      Object.assign(process.env, set);
+      try { return fn(); } finally {
+        for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+        Object.assign(process.env, saved);
+      }
+    },
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+  return fx;
+}
+
+test("real git: step, D6 and close commits, a squash made by squash-plan.mjs, and the dirty list as git wrote it", POSIX, () => {
+  const fx = gitFixture();
+  const P1 = "plan-2026-01-10T090000-aaaaaaaa", P2 = "plan-2026-01-11T080000-bbbbbbbb";
+  const t1 = "[plan-2026-01-10-aaaaaaaa", t2 = "[plan-2026-01-11-bbbbbbbb";
+  try {
+    fx.git("init", "-q");
+    assert.equal(parseStatus(fx.git("status", "--porcelain=v1", "-z", "-b")).branch, "main", "real `No commits yet on main` header");
+    fx.commit("init", { ".gitignore": "plans/*\n!plans/ANCHORS.md\n", "a.txt": "a\n", "old.txt": "old\n", "gone.txt": "gone\n", "plans/ANCHORS.md": "# Anchors\n" });
+    fx.commit("base work", { "b.txt": "b\n" });
+
+    // Plan 1: closed, no pointer; two plan steps, a D6 `2R` step and a /close commit, then squashed for real.
+    fx.write(`plans/${P1}/state.md`, "# Current State: CLOSE\n## Iteration: 1\n## Current Plan Step: N/A\n## Last Transition: REFLECT → CLOSE (2026-01-10T12:00:00Z)\n## Transition History:\n- INIT → EXPLORE (task started)\n- REFLECT → CLOSE (2026-01-10T12:00:00Z)\n");
+    fx.write(`plans/${P1}/plan.md`, "# Plan v1: Phase 1\n\n## Goal\nBuild it.\n\n## Steps\n1. [x] Create service [RISK: low] [deps: none]\n2. [x] Migrate [RISK: low] [deps: 1]\n");
+    fx.write(`plans/${P1}/summary.md`, "# Summary: Phase 1\n\n**Bottom line**: It shipped.\n");
+    const orig = [
+      fx.commit(`${t1}/iter-1/step-1] Create service`, { "s1.txt": "1\n" }),
+      fx.commit(`${t1}/iter-1/step-2] Migrate`, { "s2.txt": "2\n" }),
+      fx.commit(`${t1}/iter-1/step-2R] Migrate again`, { "s2.txt": "2R\n" }),
+      fx.commit(`${t1}/close] close the plan`, { "c.txt": "c\n" }),
+    ];
+    const sq = spawnSync(process.execPath, [SQUASH_SCRIPT, "--plan", P1], { cwd: fx.repo, env: fx.env, encoding: "utf8" });
+    assert.equal(sq.status, 0, sq.stdout + sq.stderr);
+    assert.match(sq.stdout, /^SQUASH:OK/m);
+    const squash = fx.git("rev-parse", "--short", "HEAD").trim();
+
+    // Plan 2: live (pointer, EXECUTE), committed after the squash, including a D6 `1R` step.
+    fx.write(`plans/${P2}/state.md`, "# Current State: EXECUTE\n## Iteration: 1\n## Current Plan Step: 2\n## Last Transition: PLAN → EXECUTE (2026-01-11T09:00:00Z)\n## Transition History:\n- INIT → EXPLORE (task started)\n- PLAN → EXECUTE (2026-01-11T09:00:00Z)\n");
+    fx.write(`plans/${P2}/plan.md`, "# Plan v1: Phase 2\n\n## Goal\nWire it.\n\n## Steps\n1. [x] Wire the API [RISK: low] [deps: none]\n2. [ ] Add tests [RISK: low] [deps: 1]\n");
+    fx.write("plans/.current_plan", `${P2}\n`);
+    const p2c = [fx.commit(`${t2}/iter-1/step-1] Wire the API`, { "w.txt": "1\n" }), fx.commit(`${t2}/iter-1/step-1R] Wire it again`, { "w.txt": "1R\n" })];
+
+    // Uncommitted work: a staged rename, a name with a space, a non-ASCII name, an edit, a deletion, and an edit under plans/.
+    fx.git("mv", "old.txt", "new.txt");
+    fx.write("sp ace.txt", "s\n"); fx.write("café.txt", "c\n"); fx.write("a.txt", "a2\n"); fx.write("plans/ANCHORS.md", "# Anchors\nx\n");
+    rmSync(join(fx.repo, "gone.txt"));
+    const base = Math.floor(Date.now() / 1000) - 3600;
+    [["plans/ANCHORS.md", 50], ["a.txt", 40], ["sp ace.txt", 30], ["new.txt", 20], ["café.txt", 10]].forEach(([f, s]) => utimesSync(join(fx.repo, f), base + s, base + s));
+
+    // The live plan's `git status` runs with --no-optional-locks: the stale stat data above would otherwise make git
+    // refresh and rewrite the index, taking index.lock while the user may be committing.
+    const indexFile = join(fx.repo, ".git", "index"), indexBefore = [statSync(indexFile).mtimeMs, readFileSync(indexFile).toString("hex")];
+    fx.inEnv(() => createDashboard({ repo: fx.repo, out: fx.out, projectsDir: null }).generate());
+    assert.deepEqual([statSync(indexFile).mtimeMs, readFileSync(indexFile).toString("hex")], indexBefore, "the dashboard never rewrote .git/index");
+
+    // Plan 1: every original commit is read (kept reachable at refs/plans/<id>) and covered by the squash.
+    const p1 = planPage(fx, P1);
+    assert.match(p1, /<dt>Commits<\/dt><dd>4<small> → 1<\/small><\/dd>/, "KPI: 4 commits → 1");
+    assert.ok(p1.includes(`data-tip="Squashed after close. This step was commit ${orig[0]}">${squash}</code>`), "step 1 shows the squash");
+    assert.ok(p1.includes(`data-tip="Squashed after close. This step was commit ${orig[1]}">${squash}</code>`), "step 2 shows the squash");
+    assert.ok(p1.includes(`4 squashed into</span> <code>${squash}</code>`), "the feed names the squash");
+    assert.match(p1, /<span class="mono k">2R<\/span> Migrate again/, "the D6 step is in the feed");
+    assert.match(p1, /<span class="mono k">close<\/span> close the plan/, "the close commit is in the feed");
+    assert.ok(!p1.includes('class="inflight"'), "a closed, inactive plan shows no dirty list");
+    const data = readData(fx);
+    const d1 = data.plans.find((p) => p.name === P1), d2 = data.plans.find((p) => p.name === P2);
+    assert.deepEqual(d1.squash, { hash: squash, from: 4 });
+    assert.deepEqual([...d1.commits].sort(), [...orig].sort());
+    assert.equal(d2.squash, null, "commits after another plan's squash do not make a squash");
+    assert.deepEqual([...d2.commits].sort(), [...p2c].sort());
+
+    // Plan 2: the dirty list holds names as written, newest first (a deleted file has no time, so last), no plans/ path.
+    const p2 = planPage(fx, P2);
+    assert.match(p2, /<span class="mono k">1R<\/span> Wire it again/);
+    const block = (p2.match(/<div class="inflight">([\s\S]*?)<\/ul><\/div>/) || [])[1] || "";
+    const items = [...block.matchAll(/<li><code>([^<]*)<\/code><span>([^<]*)<\/span>/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(items, [["M", "a.txt"], ["??", "sp ace.txt"], ["R", "new.txt"], ["??", "café.txt"], ["D", "gone.txt"]]);
   } finally { fx.cleanup(); }
 });

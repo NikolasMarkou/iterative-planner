@@ -10,6 +10,7 @@ import { join, resolve } from "path";
 import { execFileSync, spawnSync } from "child_process";
 import { tmpdir } from "os";
 import { randomBytes, createHash } from "crypto";
+import { stripHtmlComments } from "./shared.mjs";
 
 // Path to bootstrap.mjs (relative to this test file)
 const BOOTSTRAP = resolve(import.meta.dirname, "bootstrap.mjs");
@@ -57,6 +58,19 @@ function run(cwd, ...args) {
     };
   }
 }
+
+/**
+ * The history bullets `close` wrote (`- <FROM> → CLOSE (bootstrap close...`), read from the
+ * Transition History section with HTML comments blanked, so a line inside the template's guidance
+ * comment or below a later `## ` heading is not counted. The prefix also matches the old
+ * `(bootstrap close)` form.
+ */
+function bootstrapCloseLines(state) {
+  const parts = stripHtmlComments(state).split(/^## Transition History:[ \t]*$/m);
+  if (parts.length < 2) return [];
+  return parts[1].split(/\n(?=## )/)[0].split("\n").filter((l) => /^- [A-Z]+ → CLOSE \(bootstrap close\b/.test(l));
+}
+const CLOSE_LINE_RE = /^- ([A-Z]+) → CLOSE \(bootstrap close, (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\)$/;
 
 /** Like run() but uses spawnSync to capture stderr even on success. */
 function runFull(cwd, ...args) {
@@ -243,6 +257,11 @@ describe("bootstrap.mjs", () => {
       assert.match(none, /^  iterative-planner v1\.2\.3 — Developed by Nikolas Markou @ Electi Consulting$/);
       const throwing = creditBanner("1.2.3", { exists: script, home: () => { throw new Error("no home"); } });
       assert.match(throwing, /Dashboard: run node/, "homedir failure degrades, never throws");
+    });
+
+    it("bootstrap.mjs imports no child_process, so it spawns no process (retire's backup-ref hint stays text)", () => {
+      const raw = readFileSync(new URL("./bootstrap.mjs", import.meta.url), "utf-8");
+      assert.doesNotMatch(raw, /(?:\bfrom|\bimport|\brequire\s*\()\s*["'](?:node:)?child_process["']/);
     });
 
     it("bootstrap.mjs never imports or spawns the dashboard (hint is text only)", () => {
@@ -821,6 +840,16 @@ describe("bootstrap.mjs", () => {
     });
 
     it("does not record an invalid CLOSE→CLOSE transition when already CLOSE (B2)", () => {
+      // Control: the reader below sees the line a normal close writes, so the negative check
+      // cannot pass only because the line went missing, moved into the template comment or
+      // changed its wording.
+      const ctl = getTempDir();
+      run(ctl, "new", "Control close");
+      const ctlPlan = getPointer(ctl);
+      run(ctl, "close");
+      const ctlLines = bootstrapCloseLines(readFileSync(join(ctl, "plans", ctlPlan, "state.md"), "utf-8"));
+      assert.equal(ctlLines.length, 1, `control: a normal close writes one close line in the history:\n${ctlLines.join("\n")}`);
+
       const dir = getTempDir();
       run(dir, "new", "Idempotent close test");
       const planDir = getPointer(dir);
@@ -832,8 +861,8 @@ describe("bootstrap.mjs", () => {
       writeFileSync(statePath, state);
       run(dir, "close");
       const after = readFileSync(statePath, "utf-8");
-      assert.ok(!after.includes("CLOSE → CLOSE (bootstrap close)"),
-        `re-close must not append a CLOSE→CLOSE history bullet:\n${after}`);
+      assert.deepEqual(bootstrapCloseLines(after), [], `re-close must not append a close history bullet:\n${after}`);
+      assert.doesNotMatch(after, /CLOSE → CLOSE \(bootstrap close/, `no CLOSE→CLOSE line anywhere, comments included:\n${after}`);
     });
 
     it("merges findings to consolidated FINDINGS.md", () => {
@@ -2343,6 +2372,17 @@ describe("bootstrap.mjs", () => {
       assert.equal(r.exitCode, 0, `should pass on fresh plan: ${r.stdout}`);
     });
 
+    it("reads the timestamped close line a real close writes as a valid transition (P8)", () => {
+      const dir = getTempDir();
+      run(dir, "new", "close line reader test");
+      const planDir = getPointer(dir);
+      run(dir, "close");
+      const lines = bootstrapCloseLines(readFileSync(join(dir, "plans", planDir, "state.md"), "utf-8"));
+      assert.match(lines[0] || "", CLOSE_LINE_RE, "close wrote the timestamped line");
+      const r = runValidate(dir, planDir);
+      assert.doesNotMatch(r.stdout + r.stderr, /Invalid transition|Cannot parse current state/, r.stdout);
+    });
+
     it("detects invalid state transitions", () => {
       const dir = getTempDir();
       run(dir, "new", "transition test");
@@ -2900,7 +2940,14 @@ describe("bootstrap.mjs", () => {
       const closed = readFileSync(statePath, "utf-8");
       const historyIdx = closed.indexOf("## Transition History:");
       const scratchIdx = closed.indexOf("## Agent Scratchpad");
-      const closeLineIdx = closed.indexOf("EXPLORE → CLOSE (bootstrap close)");
+      const closeLineIdx = closed.indexOf("EXPLORE → CLOSE (bootstrap close, ");
+      // P8: the line carries the same time as `## Last Transition:`, and it is a real history row
+      // (outside the template comment), not just text somewhere in the section.
+      const lines = bootstrapCloseLines(closed);
+      assert.equal(lines.length, 1, `one close line in the history, got:\n${closed}`);
+      const m = lines[0].match(CLOSE_LINE_RE);
+      assert.ok(m && m[1] === "EXPLORE", `close line shape: ${lines[0]}`);
+      assert.match(closed, new RegExp(`^## Last Transition: EXPLORE → CLOSE \\(${m[2]}\\)$`, "m"), "same time as Last Transition");
       assert.ok(historyIdx >= 0, "Transition History section still present");
       assert.ok(closeLineIdx >= 0, "CLOSE transition line written");
       assert.ok(scratchIdx >= 0, "Agent Scratchpad section preserved");
@@ -4119,6 +4166,21 @@ describe("bootstrap.mjs retire", () => {
     const r = runFull(dir, "retire", active);
     assert.notEqual(r.exitCode, 0, "should refuse active plan");
     assert.match(r.stderr, /ACTIVE plan/, `expected ACTIVE-plan error, got:\n${r.stderr}`);
+    assert.doesNotMatch(r.stdout + r.stderr, /update-ref/, "no backup-ref hint when nothing was retired");
+  });
+
+  it("prints a backup-ref hint after a retire: may be the only copy, keep command before delete (text only, no git call)", () => {
+    const dir = getTempDir();
+    run(dir, "new", "active work");
+    mkdirSync(join(dir, "plans", OTHER), { recursive: true });
+    const r = run(dir, "retire", OTHER);
+    assert.equal(r.exitCode, 0, `retire should succeed, got:\n${r.stdout}\n${r.stderr}`);
+    const hints = r.stdout.split("\n").filter((l) => l.includes("refs/plans/"));
+    assert.deepEqual(hints, [
+      `  note: if this plan was squashed, its backup ref refs/plans/${OTHER} holds the original commits and may be the only copy of them.`,
+      `  To keep them, first run: git update-ref refs/plans/${OTHER}-old refs/plans/${OTHER} ''`,
+      `  Only then delete the ref with: git update-ref -d refs/plans/${OTHER}`,
+    ]);
   });
 
   it("rejects a malformed plan-id", () => {

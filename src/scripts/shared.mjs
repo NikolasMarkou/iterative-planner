@@ -337,6 +337,42 @@ function maskInlineCodeSpans(line) {
   return out;
 }
 
+// DECISION plan-2026-12-11T082537-e4f148a0/D-007 — every verification-row splitter goes through here.
+// Do NOT go back to a caller-local `line.split("|")` or `/\s\|\s/`: a pipe in a backticked shell
+// command shifted the Result and Evidence cells (false validator [evidence] warnings, dashboard
+// passes lost). Keep the split("|") cell shape so call sites stay one-line swaps.
+/**
+ * Split one Markdown table row into cells. Callers: validate-plan.mjs (verification Evidence check) and
+ * dashboard.mjs (parseVerification and mdToHtml tables).
+ *
+ * @param {string} line  one table row, e.g. "| 1 | `grep x f | wc -l` | PASS |"
+ * @returns {string[]}   untrimmed cells in exactly the shape `line.split("|")` gives on a row with no code
+ *   span and no escaped pipe: a leading pipe yields a leading "" cell, a trailing pipe a trailing "" cell,
+ *   so each caller keeps its own trimming and indexes. Never throws; a non-string is read as String(line).
+ *
+ * A pipe does not split when it is inside an inline code span (backtick runs paired by CommonMark's
+ * equal-length rule, via maskInlineCodeSpans; an unclosed run is plain text) or when an odd number of
+ * backslashes precedes it. Cell text is sliced from the original line unchanged, so an escaped `\|` keeps
+ * its backslash, which is what the dashboard showed for it before this splitter existed. Unlike GFM, a bare
+ * pipe inside a code span does not split: agents write shell pipelines in backticks and mean one cell.
+ */
+export function splitTableRow(line) {
+  const text = String(line ?? "");
+  const masked = maskInlineCodeSpans(text);
+  const cells = [];
+  let from = 0;
+  for (let i = 0; i < masked.length; i += 1) {
+    if (masked[i] !== "|") continue;
+    let slashes = 0;
+    for (let k = i - 1; k >= 0 && masked[k] === "\\"; k -= 1) slashes += 1;
+    if (slashes % 2 === 1) continue;
+    cells.push(text.slice(from, i));
+    from = i + 1;
+  }
+  cells.push(text.slice(from));
+  return cells;
+}
+
 /**
  * Enumerate every COMPLETE HTML comment region in `content` as `{ start, end }`
  * offsets (`start` at `<`, `end` one past the final `>`, so `content.slice(start, end)`
@@ -685,6 +721,29 @@ export function planDateFromId(id) {
   if (!id) return null;
   const m = /^plan[-_](\d{4}-\d{2}-\d{2})[T_]/.exec(id);
   return m ? m[1] : null;
+}
+
+// DECISION plan-2026-12-11T082537-e4f148a0/D-005 — the plan-commit tag grammar lives here
+// and nowhere else. Do NOT add a caller-local regex for `[plan-...]` subjects (the dashboard,
+// scar-scan and squash-plan each once had their own, and each missed a shape the others read:
+// kept time segments, legacy ids, the date). Callers compare the returned fields instead.
+const PLAN_COMMIT_TAG_RE = /^\[plan[-_](\d{4}-\d{2}-\d{2})(?:[-_T]\d{6})?[-_]([0-9a-f]{8})(?:\/([^\]\n]+))?\][^\S\n]*(.*)/;
+
+/**
+ * Parse the plan tag at the start of a commit subject.
+ * Contract: (text) -> { date, hash, path, rest } | null. Never throws.
+ * - `date`: `YYYY-MM-DD`; `hash`: the plan id's 8-hex tail (lowercase only).
+ * - `path`: what follows the slash (`iter-1/step-2`, `close`, ...), or `""` for the squash
+ *   subject `[plan-DATE-HASH] title`.
+ * - `rest`: the subject after `]` and its following spaces (first line only).
+ * Accepts `plan-` and legacy `plan_` tags and a kept time segment (`-190354`, `T190354`).
+ * Returns null for anything else, including a non-string. It does not compare the tag with a
+ * plan id: callers decide whether the hash alone or the date as well must match.
+ */
+export function parsePlanCommitTag(text) {
+  if (typeof text !== "string") return null;
+  const m = PLAN_COMMIT_TAG_RE.exec(text);
+  return m ? { date: m[1], hash: m[2], path: m[3] ?? "", rest: m[4] } : null;
 }
 
 /**

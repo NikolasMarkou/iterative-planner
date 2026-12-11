@@ -53,7 +53,6 @@ import {
   classifyPlanArtifacts,
   classifyProvenance,
   collectCodeFiles,
-  commitTagPrefix,
   findOrphanedTestFiles,
   findStaleCommitFields,
   formatReport,
@@ -111,6 +110,8 @@ const D008_CHANGELOG = [
 // ---------------------------------------------------------------------------
 
 const FIXTURE_PLAN_ID = "plan-2026-01-02T030405-abcdef01";
+/** FIXTURE_PLAN_ID's commit tag (the time segment dropped), written out rather than derived. */
+const FIXTURE_TAG = "plan-2026-01-02-abcdef01";
 
 const FIXTURE_PLAN_MD = [
   "# Plan v1",
@@ -230,6 +231,21 @@ function runCliAgainst(root, args = [], validatorPath = realValidator) {
 }
 
 /**
+ * Run git in a fixture root with the developer's global and system config shut out
+ * (a HOME that does not exist, GIT_CONFIG_NOSYSTEM=1).
+ * Contract: (root: string, ...args: string[]) -> spawnSync result. Never throws.
+ */
+function gitRun(root, ...args) {
+  const home = join(root, ".git-home");
+  return spawnSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), GIT_CONFIG_NOSYSTEM: "1" },
+  });
+}
+
+/**
  * Turn a fixture root into a real git repository and lay down one commit per
  * message, in order. Deliberately UNGUARDED: if git is missing the assertions
  * that follow fail loudly, because a test that quietly skips itself is the
@@ -238,8 +254,7 @@ function runCliAgainst(root, args = [], validatorPath = realValidator) {
  * Contract: (root: string, messages: string[]) -> void. Throws only if `git init` fails.
  */
 function gitInitFixture(root, messages) {
-  const run = (...args) =>
-    spawnSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const run = (...args) => gitRun(root, ...args);
   // `git init -b` needs git >= 2.28; init + symbolic-ref works on every version.
   const init = run("init", "-q", ".");
   if (init.status !== 0) throw new Error(`git init failed in ${root}: ${init.stderr || init.error}`);
@@ -840,7 +855,7 @@ test("category E: both branches that measured NOTHING report `degraded`, so --se
   // diff cannot be taken at all.
   const rooted = makeFixtureRoot();
   try {
-    gitInitFixture(rooted.root, [`[${commitTagPrefix(rooted.planId)}/iter-1/step-1] the first commit has no parent`]);
+    gitInitFixture(rooted.root, [`[${FIXTURE_TAG}/iter-1/step-1] the first commit has no parent`]);
     const stub = writeStub(rooted.root, "proof.mjs", STUB_PROOF);
     const report = JSON.parse(runCliAgainst(rooted.root, ["--json"], stub).stdout);
     const e = report.categories.find((c) => c.id === "E");
@@ -926,6 +941,69 @@ test("category E: the budget grammar is the validator's, and a stated-but-unpars
   assert.equal(prose.filesAddedMax, null);
 });
 
+test("categories B and E find this plan's commits by hash: a kept time segment is found, a body-only mention is not (P5)", () => {
+  const changelog = FIXTURE_CHANGELOG + [
+    "2026-01-02T03:04:06Z | iter-1/step-2 | uncommitted | src/a.mjs | EDIT(+1,-0) | radius:LOW(1) | - | kept-time step",
+    "2026-01-02T03:04:07Z | iter-1/step-9 | uncommitted | src/b.mjs | EDIT(+1,-0) | radius:LOW(1) | - | body-only step",
+    "",
+  ].join("\n");
+  const { root } = makeFixtureRoot({ planFiles: { "changelog.md": changelog } });
+  try {
+    const stub = writeStub(root, "proof.mjs", STUB_PROOF);
+    gitInitFixture(root, [
+      "base commit before the plan",
+      "[plan-2026-01-02-030405-abcdef01/iter-1/step-2] a tag that kept its time segment",
+      "unrelated work\n\nquotes [plan-2026-01-02-abcdef01/iter-1/step-9] in its body only",
+    ]);
+    const keptTime = gitRun(root, "rev-parse", "HEAD~1").stdout.trim();
+    const report = runScan({ root, validatorPath: stub });
+    assert.ok(!report.unavailable, `expected a real scan; got unavailable: ${report.unavailable}`);
+    const b = [...itemsOf(report, "B", "inherited"), ...itemsOf(report, "B", "introduced")];
+    const step2 = b.find((i) => i.evidence.includes("iter-1/step-2"));
+    const step9 = b.find((i) => i.evidence.includes("iter-1/step-9"));
+    const named = /rewrite the commit field to ([0-9a-f]{7,})/.exec(step2.remediation);
+    assert.ok(named && keptTime.startsWith(named[1]), `the kept-time commit must be found; got ${step2.remediation}`);
+    assert.match(step9.remediation, /confirm whether the step ever landed/, "a tag quoted only in a body is not this plan's commit");
+    const e = report.categories.find((c) => c.id === "E");
+    assert.equal(e.status, "ran", `E must measure from the kept-time commit; got ${e.note}`);
+    assert.match(e.note, /measured 0 \(0 committed \+ 0 untracked\)$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("category E: bootstrap's .gitignore is not counted, untracked paths are listed, and the budget finding is this plan's (P4)", () => {
+  const { root, planId } = makeFixtureRoot(); // FIXTURE_PLAN_MD caps files added at 3
+  try {
+    const stub = writeStub(root, "proof.mjs", STUB_PROOF);
+    gitInitFixture(root, ["base commit before the plan"]);
+    for (const f of ["a.js", "b.js", "c.js"]) {
+      writeFileSync(join(root, f), "export const x = 1;\n");
+      gitRun(root, "add", f);
+      gitRun(root, "commit", "-q", "-m", `[${FIXTURE_TAG}/iter-1/step-1] add ${f}`);
+    }
+    writeFileSync(join(root, ".gitignore"), "plans/*\n!plans/ANCHORS.md\n");
+    const eOf = (r) => r.categories.find((c) => c.id === "E");
+    const allE = (r) => [...itemsOf(r, "E", "inherited"), ...itemsOf(r, "E", "introduced")];
+
+    let report = runScan({ root, validatorPath: stub });
+    assert.equal(eOf(report).status, "ran");
+    assert.match(eOf(report).note, /measured 3 \(3 committed \+ 0 untracked\)$/, "the P4 probe shape measures 3, not 4");
+    assert.deepEqual(allE(report), [], "3 files at a cap of 3 is not over budget");
+
+    writeFileSync(join(root, "stray.txt"), "x\n");
+    report = runScan({ root, validatorPath: stub });
+    assert.match(eOf(report).note, /measured 4 \(3 committed \+ 1 untracked: stray\.txt\)$/);
+    assert.doesNotMatch(eOf(report).note, /\.gitignore/);
+    assert.deepEqual(itemsOf(report, "E", "inherited"), [], "an over-budget diff is never another plan's backlog");
+    const [finding] = itemsOf(report, "E", "introduced");
+    assert.equal(finding.kind, "complexity-budget-exceeded");
+    assert.equal(finding.file, `plans/${planId}/plan.md`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // The partition
 // ---------------------------------------------------------------------------
@@ -994,14 +1072,6 @@ test("partition: plan-directory artifacts are this plan's by construction; other
     "inherited",
     "a finding with no file cannot be attributed, and an unattributable item must never be minted as a fix",
   );
-});
-
-test("commitTagPrefix drops the time segment, normalizes the legacy shape, and refuses a non-plan-id", () => {
-  assert.equal(commitTagPrefix("plan-2026-09-09T082122-64c4de78"), "plan-2026-09-09-64c4de78");
-  assert.equal(commitTagPrefix("plan_2026-05-07_7556fb98"), "plan-2026-05-07-7556fb98");
-  assert.equal(commitTagPrefix("not-a-plan-id"), null, "returning null lets the caller degrade instead of grepping git history for a malformed string");
-  assert.equal(commitTagPrefix(""), null);
-  assert.equal(commitTagPrefix(null), null);
 });
 
 test("resolvePlanDir: the pointer, an explicit --plan-dir, and every way it can honestly fail", () => {
@@ -1125,7 +1195,7 @@ test("CLI: a clean run exits 0 whatever it FINDS — the scanner reports, it doe
 });
 
 test("CLI: --self-check exits 0, counts the categories that REALLY ran, and confirms the floor is pinned", () => {
-  const { root, planId } = makeFixtureRoot();
+  const { root } = makeFixtureRoot();
   try {
     // The all-ran count is STAGED, not inherited. The predecessor read the git
     // condition off the fixture root (`insideGitWorkTree(root) ? 5 : 3`), which
@@ -1137,7 +1207,7 @@ test("CLI: --self-check exits 0, counts the categories that REALLY ran, and conf
     // asserted, equally deterministically, by the [scan-floor] test below.
     gitInitFixture(root, [
       "an untagged base commit, so this plan's base resolves",
-      `[${commitTagPrefix(planId)}/iter-1/step-1] the tagged commit E measures from`,
+      `[${FIXTURE_TAG}/iter-1/step-1] the tagged commit E measures from`,
     ]);
     assert.equal(insideGitWorkTree(root), true, "this fixture is staged WITH git; the assertions below depend on it");
     const stub = writeStub(root, "proof.mjs", STUB_PROOF);

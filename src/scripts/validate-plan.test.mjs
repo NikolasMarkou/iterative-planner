@@ -2153,6 +2153,25 @@ fixture summary
     assert.match(r.stdout, /weak Evidence/);
   });
 
+  it("checkVerificationEvidence: pipes inside code spans or escaped do not shift the Evidence cell (P3 probe rows)", () => {
+    const cwd = getTempDir();
+    const { planDir } = writePlan(cwd);
+    writeFileSync(join(planDir, "verification.md"),
+      "# Verification\n## Criteria Verification\n| # | Criterion | Method | Command | Result | Evidence |\n|---|---|---|---|---|---|\n" +
+      "| 1 | No debug calls left | run | `grep -rn console.debug src \\| wc -l` | PASS | 0 matches in src |\n" +
+      "| 2 | Suite green | run | `make test` | PASS | 12 of 12 passed |\n" +
+      "| 3 | No TODO left | run | `grep -rn TODO src | wc -l` | PASS | 0 matches in src |\n" +
+      "## Verdict\n- Recommendation: continue\n");
+    const r = run(cwd);
+    assert.doesNotMatch(r.stdout, /\[evidence\]/, `code-span and escaped pipes must not split the row, got:\n${r.stdout}`);
+    // The same row with a genuinely single-word Evidence cell still warns: the splitter did not hide the check.
+    writeFileSync(join(planDir, "verification.md"),
+      "# Verification\n## Criteria Verification\n| # | Criterion | Method | Command | Result | Evidence |\n|---|---|---|---|---|---|\n" +
+      "| 1 | No TODO left | run | `grep -rn TODO src | wc -l` | PASS | zero |\n## Verdict\n- Recommendation: continue\n");
+    const r2 = run(cwd);
+    assert.match(r2.stdout, /Evidence is single-word: "zero"/, `a real single-word Evidence must still warn, got:\n${r2.stdout}`);
+  });
+
   // -------------------------------------------------------------------------
   // B3 / D-011 — the [evidence] check must tolerate bootstrap's own placeholder
   // row but keep flagging REAL criteria with empty/PENDING evidence.
@@ -2416,6 +2435,17 @@ describe("validate-plan.mjs accepts bootstrap compression + idempotent-close art
     const r = run(cwd);
     assert.doesNotMatch(r.stdout, /Invalid transition: CLOSE→CLOSE/,
       `CLOSE→CLOSE must be a valid (idempotent) transition, got:\n${r.stdout}`);
+  });
+
+  it("P8: a close line with its time, `(bootstrap close, <ISO>)`, is read as a transition", () => {
+    const line = (from, to) => `- ${from} → ${to} (bootstrap close, 2026-05-15T12:10:00Z)`;
+    const ok = getTempDir();
+    writePlan(ok, { state: "CLOSE", transitionHistoryExtra: line("EXECUTE", "CLOSE") });
+    assert.doesNotMatch(run(ok).stdout, /Invalid transition/, "EXECUTE → CLOSE with a time is valid");
+    // Control: the same shape with a forbidden pair is reported, so the line is parsed, not skipped.
+    const bad = getTempDir();
+    writePlan(bad, { state: "CLOSE", transitionHistoryExtra: line("EXECUTE", "EXPLORE") });
+    assert.match(run(bad).stdout, /Invalid transition: EXECUTE→EXPLORE/);
   });
 });
 

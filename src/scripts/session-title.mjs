@@ -16,7 +16,6 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { isatty } from "node:tty";
 import { fileURLToPath } from "node:url";
-import { ANY_PLAN_ID_RE, extractField } from "./shared.mjs";
 
 const EVENTS = ["SessionStart", "UserPromptSubmit"];
 const SEP = " · ";
@@ -74,13 +73,13 @@ function readSafe(path) {
 }
 
 /** Walk up from `cwd` to the first dir holding plans/.current_plan. Returns {root, id} or null. */
-function findPlan(cwd) {
+function findPlan(cwd, planIdRe) {
   let dir = resolve(cwd);
   for (;;) {
     const ptr = join(dir, "plans", ".current_plan");
     if (existsSync(ptr)) {
       const id = (readSafe(ptr) ?? "").trim();
-      return ANY_PLAN_ID_RE.test(id) ? { root: dir, id } : null;
+      return planIdRe.test(id) ? { root: dir, id } : null;
     }
     const parent = dirname(dir);
     if (parent === dir) return null;
@@ -104,23 +103,23 @@ function projectName(root) {
   return sanitize(basename(root)) || "?";
 }
 
-/** Pure: the title for a project root + plan id, or null. */
-export function computeTitle(root, id) {
+/** Pure: the title for a project root + plan id, or null. `shared` is the loaded shared.mjs module. */
+export function computeTitle(root, id, shared) {
   const planDir = join(root, "plans", id);
-  const state = extractField(readSafe(join(planDir, "state.md")), /^# Current State:\s*([A-Za-z]+)/m);
+  const state = shared.extractField(readSafe(join(planDir, "state.md")), /^# Current State:\s*([A-Za-z]+)/m);
   const stateName = state && new RegExp(`^(${STATES})$`).test(state.toUpperCase()) ? state.toUpperCase() : "UNKNOWN";
   return [projectName(root), stateName, cleanGoal(readSafe(join(planDir, "plan.md")))].join(SEP);
 }
 
-/** Pure: the stdout line for a parsed hook payload, or null for "print nothing". */
-export function hookOutput(input) {
+/** Pure: the stdout line for a parsed hook payload, or null for "print nothing". `shared` is the loaded shared.mjs module. */
+export function hookOutput(input, shared) {
   if (!input || typeof input !== "object") return null;
   const event = input.hook_event_name;
   if (!EVENTS.includes(event)) return null;
   if (event === "SessionStart" && input.source != null && !START_SOURCES.has(input.source)) return null;
-  const found = findPlan(typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd());
+  const found = findPlan(typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd(), shared.ANY_PLAN_ID_RE);
   if (!found) return null;
-  const title = computeTitle(found.root, found.id);
+  const title = computeTitle(found.root, found.id, shared);
   const current = typeof input.session_title === "string" ? input.session_title : "";
   if (current) {
     const prefix = projectName(found.root) + SEP;
@@ -140,7 +139,10 @@ function printSettings() {
 async function main() {
   if (process.argv.includes("--print-settings")) return printSettings();
   if (isatty(0)) return;
-  const out = hookOutput(JSON.parse(await readStdin()));
+  // DECISION plan-2026-12-11T082537-e4f148a0/D-008 — load shared.mjs here, never as a static import: a static
+  // import that fails throws before main() runs, so the catch below cannot keep a partial install silent.
+  const shared = await import("./shared.mjs");
+  const out = hookOutput(JSON.parse(await readStdin()), shared);
   if (out) console.log(out);
 }
 

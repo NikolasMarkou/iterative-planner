@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -174,11 +174,31 @@ test("--print-settings prints valid JSON with exactly two events", () => {
 test("source imports no write, spawn or network API", () => {
   const src = readFileSync(SCRIPT, "utf8");
   const imports = [...src.matchAll(/^import .* from "([^"]+)"/gm)].map((m) => m[1]);
-  assert.ok(imports.every((m) => m.startsWith("node:") || m === "./shared.mjs"), imports.join());
+  assert.ok(imports.every((m) => m.startsWith("node:")), imports.join());
+  // shared.mjs is loaded only by the one dynamic import in main(), so a missing file stays silent (P7).
+  assert.deepEqual([...src.matchAll(/\bimport\s*\(\s*([^)]*)\)/g)].map((m) => m[1]), ['"./shared.mjs"']);
   for (const bad of ["child_process", "node:http", "node:https", "node:net", "fetch(", "writeFile", "appendFile", "mkdirSync", "rmSync", "unlink", "renameSync", "createWriteStream"]) {
     assert.ok(!src.includes(bad), bad);
   }
   assert.ok(!/from "node:fs"/.test(src) || /import \{ existsSync, readFileSync, realpathSync \} from "node:fs"/.test(src));
+});
+
+test("copied alone without shared.mjs, it prints nothing and exits 0 (partial install)", () => {
+  const root = project({});
+  const lone = realpathSync(mkdtempSync(join(tmpdir(), "st-lone-")));
+  try {
+    const script = join(lone, "session-title.mjs");
+    copyFileSync(SCRIPT, script);
+    for (const hook_event_name of ["SessionStart", "UserPromptSubmit"]) {
+      const r = spawnSync("node", [script], { input: JSON.stringify({ hook_event_name, cwd: root }), encoding: "utf8" });
+      assert.deepEqual({ status: r.status, stdout: r.stdout, stderr: r.stderr }, { status: 0, stdout: "", stderr: "" }, hook_event_name);
+    }
+    // Control: the same input through the real script prints the title, so the empty output above is the missing module.
+    assert.match(titleOf(run({ hook_event_name: "SessionStart", cwd: root })), / · EXECUTE · Ship the thing$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(lone, { recursive: true, force: true });
+  }
 });
 
 function runStreamed(chunks, delayMs) {

@@ -26,6 +26,7 @@ import {
   PLAN_SECTION_PATTERN,
   DECISION_ID_NUM_PATTERN,
   COUNTED_BUDGET_RE,
+  splitTableRow,
   isMain,
   ANCHOR_SOURCE_EXTS,
   ANCHOR_SKIP_DIRS,
@@ -1955,8 +1956,8 @@ function checkVerificationEvidence(planDir, issues) {
     // Skip header + separator rows.
     if (/^\|\s*-+\s*\|/.test(line)) continue;
     if (/^\|\s*#\s*\|/.test(line)) continue;
-    // Split on | and trim.
-    const cells = line.split("|").map((c) => c.trim());
+    // Split on | (not inside a code span, not escaped) and trim.
+    const cells = splitTableRow(line).map((c) => c.trim());
     // Drop leading/trailing empty cells from outer pipes.
     if (cells.length > 0 && cells[0] === "") cells.shift();
     if (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();

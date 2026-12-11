@@ -312,6 +312,7 @@ lint:
 	node --check src/scripts/schema.mjs
 	node --check src/scripts/dashboard.mjs
 	node --check src/scripts/session-title.mjs
+	node --check src/scripts/squash-plan.mjs
 	@echo "Syntax check passed!"
 
 # Run tests

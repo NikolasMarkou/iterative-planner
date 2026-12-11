@@ -476,11 +476,32 @@ test("build channels: `package` and `package-tar` remove the old archive before 
   assert.ok(/Remove-Item -Force \$tarFile[\s\S]*tar -czvf/.test(psTar), "build.ps1 Invoke-PackageTar must remove the old tarball before tar");
 });
 
+/** The two hand-written lint lists, as sorted script file names: { mk, ps }. */
+function lintLists() {
+  return {
+    mk: sorted(matchAll(makeRecipe(makefileSrc, "lint"), /node --check src\/scripts\/([a-z-]+\.mjs)/g)),
+    ps: sorted(matchAll(psFunction(buildPs1Src, "Invoke-Lint"), /"([a-z-]+\.mjs)"/g)),
+  };
+}
+
 test("build channels: `lint` node --check the same script list", () => {
-  const mk = sorted(matchAll(makeRecipe(makefileSrc, "lint"), /node --check src\/scripts\/([a-z-]+\.mjs)/g));
-  const ps = sorted(matchAll(psFunction(buildPs1Src, "Invoke-Lint"), /"([a-z-]+\.mjs)"/g));
+  const { mk, ps } = lintLists();
   assert.ok(mk.length >= 14, `anti-vacuity: parsed only ${mk.length} lint targets from the Makefile`);
   assert.deepEqual(ps, mk, "build.ps1 Invoke-Lint and the Makefile lint target check different scripts");
+});
+
+test("pin: every src/scripts/*.mjs script is linted in both channels and has a sibling test, and no lint entry names a missing file", () => {
+  // Both lint lists are hand-written; a new script that lands without its lint line or its
+  // *.test.mjs must turn the suite red. deepEqual checks both directions, so a lint entry for a
+  // deleted script fails too.
+  const files = readdirSync(here);
+  const scripts = sorted(files.filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs")));
+  const { mk, ps } = lintLists();
+  assert.ok(scripts.length >= 14, `anti-vacuity: found only ${scripts.length} scripts in src/scripts`);
+  assert.deepEqual(mk, scripts, "the Makefile lint target and the scripts in src/scripts differ");
+  assert.deepEqual(ps, scripts, "build.ps1 Invoke-Lint and the scripts in src/scripts differ");
+  const untested = scripts.filter((s) => !files.includes(s.replace(/\.mjs$/, ".test.mjs")));
+  assert.deepEqual(untested, [], `scripts without a sibling *.test.mjs: ${untested.join(", ")}`);
 });
 
 test("build channels: `test` runs the suite exactly once, through check-test-count", () => {

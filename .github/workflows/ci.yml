@@ -19,3 +19,19 @@ jobs:
       # Structural gates (fast), then lint + the full suite + the TEST_COUNT check.
       - run: make validate
       - run: make test
+
+  # The PowerShell build channel (build.ps1), run with pwsh on Linux. No Windows job: without
+  # core.autocrlf false or a .gitattributes, a Windows checkout gets CRLF line endings and breaks
+  # the byte-exact parity gates.
+  pwsh-channel:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./build.ps1 validate
+      - run: ./build.ps1 test

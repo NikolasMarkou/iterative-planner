@@ -74,13 +74,23 @@ const repoRel = relative(cwd, filePath);
 // Do NOT widen this to every non-zero exit: `git diff HEAD` legitimately fails in a repo with no
 // HEAD and falls back; only a timeout (and both grep searches failing) means "no data".
 let timedOut = false;
+// DECISION plan-2026-12-11T082537-e4f148a0/D-009 — per-call time limit for every git and grep run, in ms.
+// Read here at module level because this script has no entry guard and runs on import. Only a
+// positive whole number is taken, else 1500. Do NOT simplify to `Number(env) || 1500`: that keeps
+// a negative or fractional value, which makes spawnSync throw on every call, and every signal
+// would then read as no-git instead of a timeout. 0 is refused too, since spawnSync reads 0 as
+// "no limit".
+const SCAN_TIMEOUT_MS = (() => {
+  const n = Number(process.env.IP_BLAST_RADIUS_TIMEOUT_MS);
+  return Number.isInteger(n) && n > 0 ? n : 1500;
+})();
 function execArgs(cmd, args, opts = {}) {
   const fail = { ok: false, noMatch: false, stdout: "" };
   try {
     const r = spawnSync(cmd, args, {
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"],
-      timeout: 1500,
+      timeout: SCAN_TIMEOUT_MS,
       ...opts,
     });
     if (r.error) {

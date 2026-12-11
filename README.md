@@ -3,10 +3,10 @@
     <img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache%202.0-blue.svg">
   </a>
   <a href="CHANGELOG.md">
-    <img alt="Skill Version" src="https://img.shields.io/badge/Skill-v2.72.3-green.svg">
+    <img alt="Skill Version" src="https://img.shields.io/badge/Skill-v2.73.0-green.svg">
   </a>
   <a href="src/scripts/bootstrap.test.mjs">
-    <img alt="Tests" src="https://img.shields.io/badge/tests-1236%20passing-brightgreen.svg">
+    <img alt="Tests" src="https://img.shields.io/badge/tests-1365%20passing-brightgreen.svg">
   </a>
   <a href="https://www.electiconsulting.com">
     <img alt="Sponsored by Electi Consulting" src="https://img.shields.io/badge/Sponsored%20by-Electi%20Consulting-8B1C34">
@@ -599,9 +599,9 @@ Commits are the agent's undo history, and the protocol is deliberate about when 
 | EXECUTE (success) | Commit after each step: `[plan-YYYY-MM-DD-HASH/iter-N/step-M] description`. Tag id = the plan-dir name with the `THHMMSS` segment dropped (`plan-2026-07-14T051317-317362c4` → `plan-2026-07-14-317362c4`); a legacy dir derives the same way with `_` normalized to `-`. The changelog's own `step` field carries no such prefix — it always names a numbered step, `iter-N/step-M`, or `iter-N/step-M.K` for a completion fix on step M. |
 | EXECUTE (failure) | Revert all uncommitted changes to the last clean commit. |
 | PIVOT | Decide: keep successful commits, or `git checkout <checkpoint-commit> -- .` to revert. Choice logged in `decisions.md`. |
-| CLOSE | Finalizes **on disk**: writes `summary.md`, audits DECISION anchors, rewrites `plans/LESSONS.md` + `plans/SYSTEM.md`, merges the consolidated cross-plan files, then runs `bootstrap.mjs close`. **No git commit or tag is created** — a summarizing commit/tag at CLOSE is a documented, deferred spec item, not yet implemented (no agent or script issues any git commit/tag). |
+| CLOSE | Finalizes **on disk**: writes `summary.md`, audits DECISION anchors, rewrites `plans/LESSONS.md` + `plans/SYSTEM.md`, merges the consolidated cross-plan files, then runs `bootstrap.mjs close`. **No git commit or tag is made at CLOSE unless the user opts into the squash.** With CLOSE, the orchestrator asks whether to squash the plan's commits into one (default no). Only after an explicit yes, and only after `bootstrap.mjs close`, it runs `squash-plan.mjs --plan <plan-id> --with-anchors`: one commit on the same tree replaces the plan's step commits at the branch tip, the `plans/ANCHORS.md` append goes into it, and the old commits stay at `refs/plans/<plan-id>`. It refuses, changing nothing in git, if another branch, a tag or a remote-tracking ref (a remote's branch as git last fetched it) already holds any of those commits; a push that left no remote-tracking ref, such as a push to a URL, is not seen. The script records its own outcome in the plan's `state.md`. A refused or failed squash is reported and not run again, with two exceptions: a wrong command of the agent's own (a bad flag, a malformed plan id, or a folder with no `plans/` in it) is corrected and run once more, and after a refusal that asks you to fix `plans/ANCHORS.md` first, the agent gives you the command to run the squash yourself and runs it once more only if you ask. Any repair command the script prints is passed on exactly as printed. Order: close, then the squash, then any tag or push. Without a squash, the user commits `plans/ANCHORS.md` by hand. |
 
-Bootstrap writes two lines into `.gitignore`: `plans/*` and the negation `!plans/ANCHORS.md`. Nothing commits for you, including `.gitignore` and `plans/ANCHORS.md`: commit both yourself. `ANCHORS.md` is the durable record that lets `# DECISION` anchors resolve after plan directories are gone, so leaving it uncommitted defeats it. Remove the `plans/*` line if your team wants the full decision logs versioned.
+Bootstrap writes two lines into `.gitignore`: `plans/*` and the negation `!plans/ANCHORS.md`. Nothing commits `.gitignore` for you. `plans/ANCHORS.md` goes into a commit for you only when you say yes to the squash at CLOSE; otherwise commit both files yourself. `ANCHORS.md` is the durable record that lets `# DECISION` anchors resolve after plan directories are gone, so leaving it uncommitted defeats it. Remove the `plans/*` line if your team wants the full decision logs versioned.
 
 ---
 
@@ -617,7 +617,7 @@ No. One active plan at a time, tracked by `plans/.current_plan`. Close the curre
 Always under `plans/` in the project root. Bootstrap creates this directory automatically.
 
 **Are plan files committed to git?**
-No, except `plans/ANCHORS.md`. Bootstrap adds `plans/*` to `.gitignore` with a `!plans/ANCHORS.md` exception; you commit that one file (and `.gitignore`) yourself, since the skill never runs `git add`. Remove the `plans/*` line if you want decision logs versioned.
+No, except `plans/ANCHORS.md`. Bootstrap adds `plans/*` to `.gitignore` with a `!plans/ANCHORS.md` exception; you commit that one file (and `.gitignore`) yourself. The skill stages nothing for you, with one exception: if you say yes to the squash at CLOSE, the squash stages `plans/ANCHORS.md`, and only that file, and puts its change into the squash commit. Remove the `plans/*` line if you want decision logs versioned.
 
 **What if I want to start completely over?**
 Run `bootstrap.mjs new --force "new goal"`. This closes the active plan (merging its findings) and creates a fresh one. All previous plan directories are preserved.
@@ -646,13 +646,13 @@ The test suite covers bootstrap operations, state transitions, consolidated file
 <details>
 <summary><strong>Running the tests (and the per-suite breakdown)</strong></summary>
 
-Running the test suite (contributors) needs Node.js 20.11+, because the test files use `import.meta.dirname`; CI runs Node 20, 22 and 24. The scripts avoid newer syntax and are meant to run on 18, but nothing below 20 is tested.
+Running the test suite (contributors) needs Node.js 20.11+, because the test files use `import.meta.dirname`; CI runs Node 20, 22 and 24. A second CI job runs `build.ps1 validate` and `test` under `pwsh` on Linux with Node 22; it was added in 2.73.0 and had not run before that release. The scripts avoid newer syntax and are meant to run on 18, but nothing below 20 is tested.
 
 ```bash
 node --test src/scripts/*.test.mjs     # every suite; make test runs them through check-test-count
 ```
 
-`node src/scripts/check-test-count.mjs` re-runs the suite and fails if the live passed plus skipped count disagrees with the `TEST_COUNT` file, or if any test is skipped on a platform other than Windows (on Windows about 24 tests skip, in three test files; a guard test keeps that skip off any `describe`), or if any test is marked todo (a todo test is counted nowhere and would hide a disabled test). It runs as part of `make test` (not `make validate`, which stays suite-free and fast). The README states no per-suite counts; `TEST_COUNT` and the badge are the machine-checked total.
+`node src/scripts/check-test-count.mjs` re-runs the suite and fails if the live passed plus skipped count disagrees with the `TEST_COUNT` file, or if any test is skipped on a platform other than Windows (on Windows about 38 tests skip, in four test files; a guard test keeps that skip off any `describe`), or if any test is marked todo (a todo test is counted nowhere and would hide a disabled test). It runs as part of `make test` (not `make validate`, which stays suite-free and fast). The README states no per-suite counts; `TEST_COUNT` and the badge are the machine-checked total.
 
 </details>
 
@@ -727,7 +727,7 @@ iterative-planner/
 ├── build.ps1                       # Windows PowerShell build
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                  # CI runs make validate and make test
+│       └── ci.yml                  # CI runs make validate and make test; a second job runs build.ps1 validate and test under pwsh
 └── src/
     ├── SKILL.md                    # core protocol — the complete skill specification
     ├── commands/
@@ -765,6 +765,8 @@ iterative-planner/
     │   ├── register-baseline.json  # per-file jargon-density ceilings consumed by check-register.mjs
     │   ├── scar-scan.mjs           # hygiene scanner: five sweep categories, inherited vs introduced partition (run by ip-boyscout, reports rather than gates)
     │   ├── scar-scan.test.mjs      # scar-scan test suite (node:test)
+    │   ├── squash-plan.mjs         # opt-in squash of a closed plan's commits into one, run at CLOSE only after the user says yes
+    │   ├── squash-plan.test.mjs    # squash-plan test suite (node:test, temp git repos)
     │   ├── schema.mjs              # CHANGELOG_SPEC — the one declarative definition of the changelog's field shapes (used by validate-plan.mjs)
     │   ├── schema.test.mjs         # schema test suite (node:test)
     │   ├── emit-state.mjs          # per-state rule router; emits scripts/modules/state-<s>.md on demand

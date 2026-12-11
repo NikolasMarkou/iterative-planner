@@ -986,11 +986,15 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
     }
     return dir;
   }
-  function runWith(cwd, shim, ...args) {
+  function runWithEnv(cwd, shim, extraEnv, ...args) {
     const r = spawnSync("node", [SCRIPT, ...args], {
-      cwd, encoding: "utf-8", timeout: 8000, env: { ...process.env, PATH: `${shim}:${process.env.PATH}` },
+      cwd, encoding: "utf-8", timeout: 8000,
+      env: { ...process.env, ...extraEnv, PATH: `${shim}:${process.env.PATH}` },
     });
     return { stdout: r.stdout ?? "", exitCode: r.status ?? 1 };
+  }
+  function runWith(cwd, shim, ...args) {
+    return runWithEnv(cwd, shim, {}, ...args);
   }
 
   it("a timed-out `git grep` yields radius:UNKNOWN(timeout), exit 0", POSIX_ONLY, () => {
@@ -1027,6 +1031,52 @@ describe("blast-radius.mjs — degraded signals report UNKNOWN, not an understat
       const r = runWith(repo, shim, "m.js");
       assert.equal(r.stdout.trim(), "radius:UNKNOWN(timeout)");
       assert.equal(r.exitCode, 0);
+    } finally { removeTempDir(repo); removeTempDir(shim); }
+  });
+
+  // IP_BLAST_RADIUS_TIMEOUT_MS: a `git grep` that takes 2 s times out under the 1500 ms default
+  // and finishes under a raised limit. The env var is unset explicitly so a developer's own
+  // value cannot leak into the default case.
+  const SLOW_GREP = 'if [ "$1" = "grep" ]; then sleep 2; fi';
+
+  it("with IP_BLAST_RADIUS_TIMEOUT_MS unset, a 2 s `git grep` hits the 1500 ms default: UNKNOWN(timeout)", POSIX_ONLY, () => {
+    const repo = makeTempDir();
+    const shim = shimDirWith(SLOW_GREP);
+    try {
+      writeFileSync(join(repo, "m.js"), "export const m = 1;\n");
+      commitAll(repo);
+      const r = runWithEnv(repo, shim, { IP_BLAST_RADIUS_TIMEOUT_MS: undefined }, "m.js");
+      assert.equal(r.stdout.trim(), "radius:UNKNOWN(timeout)");
+      assert.equal(r.exitCode, 0);
+    } finally { removeTempDir(repo); removeTempDir(shim); }
+  });
+
+  it("IP_BLAST_RADIUS_TIMEOUT_MS=6000 lets the same 2 s `git grep` finish: a real tier, not UNKNOWN", POSIX_ONLY, () => {
+    const repo = makeTempDir();
+    const shim = shimDirWith(SLOW_GREP);
+    try {
+      writeFileSync(join(repo, "m.js"), "export const m = 1;\n");
+      commitAll(repo);
+      const r = runWithEnv(repo, shim, { IP_BLAST_RADIUS_TIMEOUT_MS: "6000" }, "m.js");
+      assert.match(r.stdout.trim(), /^radius:(LOW|MED|HIGH)\(\d+\)$/, r.stdout);
+      assert.equal(r.exitCode, 0);
+    } finally { removeTempDir(repo); removeTempDir(shim); }
+  });
+
+  it("an IP_BLAST_RADIUS_TIMEOUT_MS of 0, a negative number or text falls back to 1500 ms", POSIX_ONLY, () => {
+    // Passed through unchecked, 0 would mean "no limit" (the slow grep finishes) and a negative
+    // or NaN value makes spawnSync throw (every call fails, read as no-git). Only the 1500 ms
+    // fallback gives UNKNOWN(timeout) here.
+    const repo = makeTempDir();
+    const shim = shimDirWith(SLOW_GREP);
+    try {
+      writeFileSync(join(repo, "m.js"), "export const m = 1;\n");
+      commitAll(repo);
+      for (const bad of ["0", "-3000", "abc"]) {
+        const r = runWithEnv(repo, shim, { IP_BLAST_RADIUS_TIMEOUT_MS: bad }, "m.js");
+        assert.equal(r.stdout.trim(), "radius:UNKNOWN(timeout)", `value ${JSON.stringify(bad)}`);
+        assert.equal(r.exitCode, 0);
+      }
     } finally { removeTempDir(repo); removeTempDir(shim); }
   });
 

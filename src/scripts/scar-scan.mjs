@@ -31,7 +31,9 @@
 // INHERITED (predates this plan — reported with a suggested standalone command,
 // never auto-remediated) or INTRODUCED (the only items an orchestrator may mint
 // as `iter-N/step-M.K` completion fixes). INTRODUCED means a file named by this
-// plan's own changelog.md — EXCEPT for category A, which is decided by ANCHOR
+// plan's own changelog.md, or a finding filed inside the swept plan's own
+// directory (B, C, and E's budget finding, filed against that plan's plan.md) —
+// EXCEPT for category A, which is decided by ANCHOR
 // IDENTITY alone: an anchor is this plan's only when its plan-id RESOLVES and
 // EQUALS the active plan-id. File membership is proximity, not attribution.
 //
@@ -104,6 +106,12 @@
 //      category A still reports a clean 0. The stricter rule (parsed count ==
 //      declared count) would close this and is deliberately not taken; the hole
 //      is named here rather than left to be rediscovered.
+//   9. Category E's measurement is approximate in two ways. It counts every
+//      file added since the parent of the plan's oldest tagged commit, including
+//      adds by untagged commits in between. And it counts untracked entries as
+//      `git status --porcelain` lists them, so an untracked directory is one
+//      entry however many files it holds; `plans/` and the `.gitignore` that
+//      bootstrap writes are left out, and the counted paths are named in the note.
 //
 // COST. No new full-corpus walk over `plans/`: B, C and E read ONE plan
 // directory (O(1) in plan-dir count), A delegates to validate-plan.mjs whose
@@ -127,6 +135,7 @@ import {
   DECISION_ID_NUM_PATTERN,
   splitChangelogFields,
   isMain,
+  parsePlanCommitTag,
 } from "./shared.mjs";
 import { STEP_RE } from "./schema.mjs";
 
@@ -200,25 +209,6 @@ export const SKIP_DIRS = new Set([
   ".git", "node_modules", "dist", "build", "target", "vendor", "coverage",
   ".venv", "venv", "__pycache__", ".next", ".cache", "plans",
 ]);
-
-// ---------------------------------------------------------------------------
-// Pure helpers — identifiers
-// ---------------------------------------------------------------------------
-
-/**
- * Derive a commit-tag prefix from a plan-id by dropping the `THHMMSS` segment:
- * `plan-2026-09-09T082122-64c4de78` -> `plan-2026-09-09-64c4de78`. A legacy
- * `plan_YYYY-MM-DD_XXXXXXXX` id derives identically (underscores normalized to
- * hyphens). Returns null for anything that is not a plan-id, so a caller can
- * degrade instead of grepping git history for a malformed string.
- *
- * Contract: (planId: string) -> string | null. Never throws.
- */
-export function commitTagPrefix(planId) {
-  if (!planId || !ANY_PLAN_ID_RE.test(planId)) return null;
-  const m = /^plan[-_](\d{4}-\d{2}-\d{2})(?:T\d{6})?[-_]([0-9a-f]{8})$/.exec(planId);
-  return m ? `plan-${m[1]}-${m[2]}` : null;
-}
 
 // ---------------------------------------------------------------------------
 // Category A — orphaned decision anchors (DELEGATED)
@@ -776,6 +766,29 @@ function git(args, cwd) {
   }
 }
 
+/**
+ * This plan's commits on HEAD, newest first.
+ * Contract: (root: string, planId: a valid plan-id) -> [{ full, short, path }], where
+ * `path` is the tag's path (`iter-1/step-2`, or "" for a squash subject). Empty when git
+ * fails or nothing matches. Never throws.
+ */
+function planCommits(root, planId) {
+  // DECISION plan-2026-12-11T082537-e4f148a0/D-005 — grep the 8-hex hash plus `/` as a fixed
+  // string, then keep only commits whose SUBJECT the shared tag matcher reads with this hash.
+  // Do NOT go back to grepping an exact `[plan-DATE-HASH/` prefix: it missed every tag that
+  // kept its time segment, and it counted a commit that only quoted the tag in its body.
+  const hash = planId.slice(-8);
+  const out = git(["log", "--fixed-strings", `--grep=${hash}/`, "--format=%H%x09%h%x09%s"], root);
+  const commits = [];
+  for (const line of (out || "").split("\n")) {
+    const [full, short] = line.split("\t", 2);
+    if (!short) continue;
+    const tag = parsePlanCommitTag(line.slice(full.length + short.length + 2));
+    if (tag && tag.hash === hash) commits.push({ full, short, path: tag.path });
+  }
+  return commits;
+}
+
 // ---------------------------------------------------------------------------
 // The scan
 // ---------------------------------------------------------------------------
@@ -882,7 +895,6 @@ export function runScan({ root, planDirArg = null, validatorPath }) {
   }
 
   const changelogText = plan.planDirAbs ? readOr(join(plan.planDirAbs, "changelog.md")) : "";
-  const tagPrefix = plan.planId ? commitTagPrefix(plan.planId) : null;
 
   // --- B: stale `uncommitted` changelog commit fields ---------------------
   if (!plan.planDirAbs) {
@@ -891,11 +903,10 @@ export function runScan({ root, planDirArg = null, validatorPath }) {
     status("B", "unavailable", "git unavailable — a stale field cannot be distinguished from work that truly is uncommitted", 0);
   } else {
     const stale = findStaleCommitFields(changelogText);
+    const commits = stale.length ? planCommits(root, plan.planId) : [];
     let n = 0;
     for (const s of stale) {
-      const hash = tagPrefix
-        ? git(["log", "--fixed-strings", `--grep=[${tagPrefix}/${s.step}]`, "--format=%h", "-1"], root)
-        : null;
+      const hash = commits.find((c) => c.path === s.step)?.short ?? null;
       findings.push({
         category: "B",
         kind: "stale-commit-field",
@@ -964,10 +975,7 @@ export function runScan({ root, planDirArg = null, validatorPath }) {
     status("E", "unavailable", "git unavailable — the real diff cannot be measured", 0);
   } else {
     const budget = parseComplexityBudget(readOr(join(plan.planDirAbs, "plan.md")));
-    const tagged = tagPrefix
-      ? git(["log", "--fixed-strings", `--grep=[${tagPrefix}/`, "--format=%H"], root)
-      : null;
-    const hashes = tagged ? tagged.split("\n").filter(Boolean) : [];
+    const hashes = planCommits(root, plan.planId).map((c) => c.full);
     let measured = null;
     let note;
     // Either unmeasured branch below is DEGRADED, not `ran`. The predecessor said
@@ -988,10 +996,12 @@ export function runScan({ root, planDirArg = null, validatorPath }) {
         const added = nameStatus.split("\n").filter((l) => l.startsWith("A\t"));
         const untracked = (git(["status", "--porcelain"], root) || "")
           .split("\n")
-          .filter((l) => l.startsWith("?? ") && !l.startsWith("?? plans/"));
+          .filter((l) => l.startsWith("?? ") && !l.startsWith("?? plans/") && l !== "?? .gitignore")
+          .map((l) => l.slice(3));
         measured = added.length + untracked.length;
         eStatus = "ran";
-        note = `budget caps files added at ${budget.filesAddedMax ?? "n/a"}; measured ${measured} (${added.length} committed + ${untracked.length} untracked)`;
+        const listed = untracked.length ? `: ${untracked.join(", ")}` : "";
+        note = `budget caps files added at ${budget.filesAddedMax ?? "n/a"}; measured ${measured} (${added.length} committed + ${untracked.length} untracked${listed})`;
       }
     }
     // Third degraded arm (D-018): the cap is PRESENT but no grammar reads it.
@@ -1002,7 +1012,9 @@ export function runScan({ root, planDirArg = null, validatorPath }) {
       eStatus = "degraded";
       note = `plan.md states a "Files added" budget line that the shared budget grammar cannot read — the cap is unparseable, so it was NOT reconciled${measured === null ? "" : ` against the measured ${measured}`}`;
     }
-    const items = reconcileComplexityBudget(budget, measured);
+    // Filed in the plan directory: an over-budget diff is by definition the swept plan's own.
+    const items = reconcileComplexityBudget(budget, measured)
+      .map((i) => ({ ...i, file: `${plan.planDirRel}/${i.file}` }));
     findings.push(...items);
     status("E", eStatus, note, items.length);
   }

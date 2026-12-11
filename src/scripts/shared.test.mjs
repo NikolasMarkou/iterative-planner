@@ -41,6 +41,8 @@ import {
   PLAN_DIR_PREFIX_RE,
   PLAN_SECTION_PATTERN,
   planDateFromId,
+  parsePlanCommitTag,
+  splitTableRow,
   DECISION_ID_NUM_PATTERN,
   COUNTED_BUDGET_RE,
   isMain,
@@ -655,6 +657,101 @@ test("planDateFromId: returns null for non-plan-ids (caller supplies the fallbac
   assert.equal(planDateFromId(""), null);
   assert.equal(planDateFromId(null), null);
   assert.equal(planDateFromId(undefined), null);
+});
+
+// ---------------------------------------------------------------------------
+// splitTableRow: the one table-row splitter (validator evidence check, dashboard)
+// ---------------------------------------------------------------------------
+
+test("splitTableRow: a plain row splits exactly like line.split('|')", () => {
+  for (const row of ["| 1 | Tests pass | Automated | npm test | PASS | 4/4 passed |", "a | b", "|", "", "| x |  |", "no pipes"]) {
+    assert.deepEqual(splitTableRow(row), row.split("|"), row);
+  }
+});
+
+test("splitTableRow: pipes inside code spans and escaped pipes do not split", () => {
+  const cmd = (row) => splitTableRow(row).map((c) => c.trim());
+  // bare pipe inside a code span (the D2 / P3 row)
+  assert.deepEqual(cmd("| 1 | c | m | `grep x f | wc -l` | PASS | 3 lines |"), ["", "1", "c", "m", "`grep x f | wc -l`", "PASS", "3 lines", ""]);
+  // escaped pipe inside and outside a code span keeps its backslash
+  assert.deepEqual(cmd("| 1 | `grep x f \\| wc -l` | PASS |"), ["", "1", "`grep x f \\| wc -l`", "PASS", ""]);
+  assert.deepEqual(cmd("| 1 | a \\| b | PASS |"), ["", "1", "a \\| b", "PASS", ""]);
+  // an escaped backslash before a pipe leaves the pipe a real separator
+  assert.deepEqual(cmd("| a \\\\| b |"), ["", "a \\\\", "b", ""]);
+  // backtick runs of different length: a run closes only on a run of the same length
+  assert.deepEqual(cmd("| ``a ` | b`` | c |"), ["", "``a ` | b``", "c", ""]);
+  assert.deepEqual(cmd("| `a`` | b` | c |"), ["", "`a`` | b`", "c", ""]);
+  // an unterminated backtick run is plain text, so the pipe after it splits
+  assert.deepEqual(cmd("| `a | b | c |"), ["", "`a", "b", "c", ""]);
+  // two code spans in one row
+  assert.deepEqual(cmd("| `x|y` | `p|q` |"), ["", "`x|y`", "`p|q`", ""]);
+});
+
+test("splitTableRow: non-string input never throws", () => {
+  assert.deepEqual(splitTableRow(undefined), [""]);
+  assert.deepEqual(splitTableRow(null), [""]);
+  assert.deepEqual(splitTableRow(12), ["12"]);
+});
+
+// ---------------------------------------------------------------------------
+// parsePlanCommitTag: the one plan-commit tag grammar (dashboard, scar-scan, squash-plan)
+// ---------------------------------------------------------------------------
+
+test("parsePlanCommitTag: table of accepted subjects", () => {
+  const rows = [
+    // [subject, date, hash, path, rest]
+    ["[plan-2026-12-11-e4f148a0/iter-1/step-1] add x", "2026-12-11", "e4f148a0", "iter-1/step-1", "add x"],
+    ["[plan_2026-07-14_79ee0f59/iter-2/step-3] legacy", "2026-07-14", "79ee0f59", "iter-2/step-3", "legacy"],
+    ["[plan-2026-07-31-190354-a99399c3/iter-1/step-4] kept time", "2026-07-31", "a99399c3", "iter-1/step-4", "kept time"],
+    ["[plan-2026-07-31T190354-a99399c3/iter-1/step-4] T time", "2026-07-31", "a99399c3", "iter-1/step-4", "T time"],
+    ["[plan-2026-12-01-abcd1234/close] anchors", "2026-12-01", "abcd1234", "close", "anchors"],
+    ["[plan-2026-12-01-abcd1234/iter-1/close]", "2026-12-01", "abcd1234", "iter-1/close", ""],
+    ["[plan-2026-12-01-abcd1234/iter-1/completion-fix] f", "2026-12-01", "abcd1234", "iter-1/completion-fix", "f"],
+    ["[plan-2026-12-01-abcd1234/iter-1/step-6.1+7.1+8.1] f", "2026-12-01", "abcd1234", "iter-1/step-6.1+7.1+8.1", "f"],
+    ["[plan-2026-12-01-abcd1234/iter-1/step-2..5] f", "2026-12-01", "abcd1234", "iter-1/step-2..5", "f"],
+    ["[plan-2026-12-01-abcd1234/iter-3/step-3R] f", "2026-12-01", "abcd1234", "iter-3/step-3R", "f"],
+    ["[plan-2026-12-01-12345678/iter-1/step-1] all-digit hash", "2026-12-01", "12345678", "iter-1/step-1", "all-digit hash"],
+    ["[plan-2026-12-01-190354-12345678/iter-1/step-1] time and digit hash", "2026-12-01", "12345678", "iter-1/step-1", "time and digit hash"],
+    // the squash subject: no path
+    ["[plan-2026-12-01-abcd1234] Squash title", "2026-12-01", "abcd1234", "", "Squash title"],
+    // rest is the first line only, and a bracket in the title is kept
+    ["[plan-2026-12-01-abcd1234/iter-1/step-8] fails as [scan-floor]\nbody", "2026-12-01", "abcd1234", "iter-1/step-8", "fails as [scan-floor]"],
+  ];
+  for (const [s, date, hash, path, rest] of rows) {
+    assert.deepEqual(parsePlanCommitTag(s), { date, hash, path, rest }, s);
+  }
+});
+
+test("parsePlanCommitTag: rejects near misses and non-strings", () => {
+  const bad = [
+    "[plan-2026-12-01-xabcd1234/iter-1/step-1] superstring",
+    "[plan-2026-12-01-0abcd1234/iter-1/step-1] nine hex",
+    "[plan-2026-12-01-abcd123/iter-1/step-1] seven hex",
+    "[plan-2026-12-01-ABCD1234/iter-1/step-1] upper hex",
+    "[plan-2026-12-01-abcd1234/] empty path",
+    "[plan-2026-12-01-abcd1234/iter-1\nstep-1] newline in path",
+    "[plan-2026-12-01-abcd1234/iter-1/step-1 no closing bracket",
+    " [plan-2026-12-01-abcd1234/iter-1/step-1] leading space",
+    "Revert \"[plan-2026-12-01-abcd1234/iter-1/step-1] x\"",
+    "Merge branch 'plan-2026-12-01-abcd1234'",
+    "[plan-26-12-01-abcd1234/iter-1/step-1] short year",
+    "[plan2026-12-01-abcd1234/iter-1/step-1] no separator",
+    "",
+  ];
+  for (const s of bad) assert.equal(parsePlanCommitTag(s), null, s);
+  for (const v of [null, undefined, 42, {}, ["[plan-2026-12-01-abcd1234] x"]]) assert.equal(parsePlanCommitTag(v), null);
+});
+
+test("parsePlanCommitTag: the date is returned, so a caller can tell two plans with the same hash apart", () => {
+  const a = parsePlanCommitTag("[plan-2025-01-01-abcd1234/iter-1/step-1] old plan");
+  const b = parsePlanCommitTag("[plan-2026-12-01-abcd1234/iter-1/step-1] new plan");
+  assert.equal(a.hash, b.hash);
+  assert.notEqual(a.date, b.date);
+  // A plan id's own date and hash line up with the tag fields of both grammars.
+  for (const id of ["plan-2026-12-01T101010-abcd1234", "plan_2026-12-01_abcd1234"]) {
+    assert.equal(planDateFromId(id), b.date, id);
+    assert.equal(id.slice(-8), b.hash, id);
+  }
 });
 
 // ---------------------------------------------------------------------------

@@ -437,7 +437,7 @@ function Invoke-Validate {
 
 function Invoke-Lint {
     Write-Host "Checking script syntax..." -ForegroundColor Yellow
-    foreach ($script in @("bootstrap.mjs", "validate-plan.mjs", "blast-radius.mjs", "scar-scan.mjs", "shared.mjs", "check-doc-parity.mjs", "check-readme-parity.mjs", "check-changelog-parity.mjs", "check-test-count.mjs", "check-agent-wiring.mjs", "check-template-parity.mjs", "check-register.mjs", "emit-state.mjs", "emit-template.mjs", "schema.mjs", "dashboard.mjs", "session-title.mjs")) {
+    foreach ($script in @("bootstrap.mjs", "validate-plan.mjs", "blast-radius.mjs", "scar-scan.mjs", "shared.mjs", "check-doc-parity.mjs", "check-readme-parity.mjs", "check-changelog-parity.mjs", "check-test-count.mjs", "check-agent-wiring.mjs", "check-template-parity.mjs", "check-register.mjs", "emit-state.mjs", "emit-template.mjs", "schema.mjs", "dashboard.mjs", "session-title.mjs", "squash-plan.mjs")) {
         node --check "src/scripts/$script"
         if ($LASTEXITCODE -ne 0) {
             Write-Host "Syntax check failed: $script" -ForegroundColor Red

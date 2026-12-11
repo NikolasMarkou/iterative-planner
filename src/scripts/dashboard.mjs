@@ -10,7 +10,7 @@
 //   dashboard/p/<plan>.html         one page per plan: phase rail, steps, decisions, timeline, checks,
 //                                   activity, documents, and token usage
 //   dashboard/p/<plan>/<doc>.html   every markdown file of the plan, rendered
-//   dashboard/ledger/<FILE>.html    plans/SYSTEM.md, LESSONS.md, FINDINGS.md, DECISIONS.md, ANCHORS.md, INDEX.md
+//   dashboard/ledger/<FILE>.html    plans/SYSTEM.md, LESSONS.md, LESSONS-archive.md (when present), FINDINGS.md, DECISIONS.md, ANCHORS.md, INDEX.md
 //   dashboard/assets/*              shared css/js, search index, live manifest, data.json, usage cache
 //
 // OPEN PLANS AND WAITING ON YOU: a chip strip under the top bar names every plan that is not closed (the
@@ -63,8 +63,10 @@ import { execFileSync, spawn } from "node:child_process";
 import {
   ANY_PLAN_ID_RE,
   DECISION_ID_NUM_PATTERN,
+  parsePlanCommitTag,
   planDateFromId,
   splitChangelogFields,
+  splitTableRow,
   stripHtmlComments,
   isMain,
 } from "./shared.mjs";
@@ -99,10 +101,11 @@ const section = (text, heading) => {
   const re = new RegExp(`^## ${heading}[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "m");
   return (text.match(re) || [])[1] || "";
 };
+// Keys like `3R`, `2..5` or `6.1+7.1+8.1` (real commit tags) compare by their leading numbers, then as text.
 const cmpStep = (a, b) => {
-  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  const x = a.split(".").map((v) => parseInt(v, 10) || 0), y = b.split(".").map((v) => parseInt(v, 10) || 0);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? -1) - (y[i] ?? -1); if (d) return d; }
-  return 0;
+  return a < b ? -1 : a > b ? 1 : 0;
 };
 /** Start time of a plan from its id: the new grammar carries a UTC time, the legacy one only a date. */
 export const planStart = (id) => {
@@ -174,7 +177,8 @@ const joinLines = (lines) => lines.map(inline).reduce((acc, cur, i) => {
 }, "");
 
 export function mdToHtml(src) {
-  src = String(src).replace(/<!--[\s\S]*?-->/g, "").replace(/\r/g, "");
+  // Comments go through the shared code-span-aware stripper: a bare regex let a backticked `<!--` swallow a decision (D4).
+  src = stripHtmlComments(String(src)).replace(/\r/g, "");
   const L = src.split("\n");
   const out = [], toc = [], used = new Set();
   const slug = (txt) => {
@@ -186,7 +190,7 @@ export function mdToHtml(src) {
   const isSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
   const isHr = (l) => /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l);
   const startsBlock = (l, next) => /^\s*```/.test(l) || /^#{1,6}\s/.test(l) || /^>/.test(l) || isList(l) || isHr(l) || (/^\s*\|/.test(l) && isSep(next || ""));
-  const cells = (r) => r.replace(/`[^`]*`/g, (s) => s.replace(/\|/g, "\u0001")).trim().replace(/^\||\|$/g, "").split("|").map((c) => c.replace(/\u0001/g, "|").trim());
+  const cells = (r) => splitTableRow(r.trim().replace(/^\||\|$/g, "")).map((c) => c.trim());
   let i = 0, m;
   while (i < L.length) {
     const l = L[i];
@@ -253,12 +257,16 @@ export function mdToHtml(src) {
 // ---------- plan-file parsing (pure; every function takes file text) ----------
 const PHASES = ["EXPLORE", "PLAN", "EXECUTE", "REFLECT", "PIVOT", "CLOSE"];
 const ISO_RE = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/;
+// A timeline entry's time with its own parentheses, or with the comma or space before it; the first match only.
+const TIMELINE_TIME_RE = new RegExp(`\\s*\\(${ISO_RE.source}\\)|,?\\s*${ISO_RE.source}`);
 
 /** state.md → phase, iteration, current step, transition history, and how often each phase was entered. */
 export function parseState(text) {
   const g = (re) => (text.match(re) || [])[1]?.trim() || "";
   const hist = [];
-  const block = (text.split(/^## Transition History:\s*$/m)[1] || "").split("<!--")[0];
+  // Comments are blanked (not cut at the first `<!--`): `close` appends below the template's trailing comment, and a
+  // backticked `<!--` in a reason is text (D1). The section ends at the next `## ` heading.
+  const block = stripHtmlComments(text.split(/^## Transition History:\s*$/m)[1] || "").split(/^## /m)[0];
   let owner = null; // sub-lines belong to the last real entry, never to a SPAWN line between
   for (const line of block.split("\n")) {
     if (/^- /.test(line)) { const e = { text: line.slice(2), sub: [] }; hist.push(e); if (!/^SPAWN /.test(e.text)) owner = e; }
@@ -482,8 +490,8 @@ export function attention(m) {
   }
   for (const b of progress.blocked || []) add("blocked", "Blocked", b);
   if (phaseCanWait) for (const f of progress.flags || []) add("you", "Hand-off", f);
-  const pendingChecks = verification.filter((v) => /PENDING/i.test(v.result));
-  const failChecks = verification.filter((v) => /FAIL/i.test(v.result));
+  const pendingChecks = verification.filter((v) => checkVerdict(v.result) === "PENDING");
+  const failChecks = verification.filter((v) => checkVerdict(v.result) === "FAIL");
   if (failChecks.length) add("agents", "Checks failed", `${failChecks.length} FAIL`);
   if (state.phase === "REFLECT" && verification.length && pendingChecks.length === verification.length) {
     add("agents", "Checks still the PLAN template", `${pendingChecks.length} rows still PENDING`);
@@ -519,11 +527,18 @@ export function parseChangelog(text) {
   });
 }
 
+/**
+ * A check's verdict: the leading PASS, FAIL or PENDING word of its Result cell, upper-cased, else "". Every pass/fail
+ * decision compares this with ===. Substring tests counted `FAIL (was PASS in iter 1)` and `BYPASSED` as passes (D3);
+ * a note after the word (`PASS (note, D-012)`) is kept by the real files and still reads as that word.
+ */
+export const checkVerdict = (result) => (/^\s*(PASS|FAIL|PENDING)\b/i.exec(result || "") || [])[1]?.toUpperCase() || "";
+
 export function parseVerification(text) {
   const rows = [];
   for (const line of section(text, "Criteria Verification").split("\n")) {
     if (!/^\|\s*\d+\s*\|/.test(line)) continue;
-    const c = line.split(/\s\|\s/).map((s) => s.replace(/^\|\s*|\s*\|$/g, "").trim());
+    const c = splitTableRow(line).slice(1).map((s) => s.trim());
     rows.push({ n: c[0], criterion: c[1], result: c[4] || "", evidence: c[5] || "" });
   }
   return rows;
@@ -736,6 +751,88 @@ function listFiles(dir, depth = 2) {
   return out.sort((a, b) => b.ms - a.ms);
 }
 
+// DECISION plan-2026-12-11T082537-e4f148a0/D-006 — a squash is a single-parent commit with column-0 rows of this
+// plan. Do NOT go back to "any commit whose body repeats a step subject" (a merge then relabelled every commit as
+// squashed), and do NOT give `into` to a commit the squash body does not list (a later step then read as squashed).
+/**
+ * One plan's commits from `git log --format=%x1e%h%x1f%P%x1f%cI%x1f%s%x1f%b` output, newest first, plus its newest
+ * squash commit, if any.
+ * - A plan commit is a commit whose SUBJECT carries this plan's tag (shared parsePlanCommitTag, matched on the 8-hex
+ *   hash only, decisions.md D-005). An `iter-N/step-K` path is a step commit (K may read `3R`, `6.1+7.1+8.1`,
+ *   `2..5`); any other path (`close`, `iter-2/close`, `completion-fix`, `final-sync`) is a plan commit with no step.
+ * - A squash is a single-parent commit, never a merge, whose column-0 body lines `- [tag/path] subject` or
+ *   `* [tag/path] subject` list this plan's commits: what squash-plan.mjs writes (with a `Plan: <plan-id>` trailer),
+ *   and what a GitHub "squash and merge" is remembered to write (unverified). A commit whose own subject is a step
+ *   tag, or whose `Plan:` trailer names other plans only, is never this plan's squash.
+ * - A plan commit gets `into` (the squash's hash) only when a squash row covers it: by its `(was <hash>)` prefix, or
+ *   by the same tag path and title. A row that no listed commit covers is added with its hash as written (the squash
+ *   hash when it has no `(was ...)`) and its own squash's `into`; a row a newer squash also lists is kept once.
+ * Contract: (raw: string, planId: string) -> { planCommits: [{ hash, ms, path, iter, step, title, into? }],
+ *   squash: { hash, ms, title, count } | null }, where `count` is the newest squash's own row count. Pure; never throws.
+ */
+export function readPlanCommits(raw, planId) {
+  const hash = (/([0-9a-f]{8})$/.exec(String(planId)) || [])[1];
+  if (!hash) return { planCommits: [], squash: null };
+  const commit = (tag, h, ms, title) => {
+    const s = /^iter-(\d+)\/step-([\w.+]+)$/.exec(tag.path);
+    return { hash: h, ms, path: tag.path, iter: s ? s[1] : "", step: s ? s[2] : "", title: title.trim() };
+  };
+  const real = [], squashes = [];
+  for (const rec of String(raw).split("\x1e")) {
+    const [h, parents = "", iso = "", subject, body = ""] = rec.replace(/^\n/, "").split("\x1f");
+    if (!h || subject === undefined) continue;
+    const ms = Date.parse(iso) || 0, tag = parsePlanCommitTag(subject);
+    if (tag?.path) { if (tag.hash === hash) real.push(commit(tag, h, ms, tag.rest)); continue; }
+    if (parents.trim().split(/\s+/).filter(Boolean).length !== 1) continue; // a root or a merge is never a squash
+    const named = [...body.matchAll(/^Plan:[^\S\n]*(\S+)[^\S\r\n]*\r?$/gm)].map((m) => m[1]);
+    if (named.length && !named.includes(planId)) continue;
+    const rows = [];
+    for (const line of body.split("\n")) {
+      const t = /^[-*] /.test(line) ? parsePlanCommitTag(line.slice(2).trimEnd()) : null;
+      if (!t?.path || t.hash !== hash) continue;
+      const was = /\s+\(was ([0-9a-f]{4,40})\)$/.exec(t.rest);
+      rows.push({ ...commit(t, was ? was[1] : h, ms, was ? t.rest.slice(0, was.index) : t.rest), into: h });
+    }
+    if (rows.length) squashes.push({ hash: h, ms, title: tag ? tag.rest : subject, rows: rows.reverse() }); // body is oldest first
+  }
+  squashes.sort((a, b) => b.ms - a.ms);
+  const key = (c) => `${c.path}\n${c.title}`;
+  const covers = (r, c) => (r.hash !== r.into && (c.hash.startsWith(r.hash) || r.hash.startsWith(c.hash))) || key(r) === key(c);
+  const extra = [];
+  for (const sq of squashes) for (const r of sq.rows) {
+    const hit = real.filter((c) => covers(r, c));
+    for (const c of hit) c.into ??= r.into; // newest covering squash wins
+    if (!hit.length && !extra.some((e) => key(e) === key(r))) extra.push(r);
+  }
+  const top = squashes[0];
+  return {
+    planCommits: [...real, ...extra].sort((a, b) => b.ms - a.ms),
+    squash: top ? { hash: top.hash, ms: top.ms, title: top.title, count: top.rows.length } : null,
+  };
+}
+
+/**
+ * The branch and the changed paths from `git status --porcelain=v1 -z -b` output, in git's order.
+ * With -z git never quotes or escapes a path, so a name with a space or a non-ASCII letter comes through as written,
+ * and a rename or copy entry (R or C in either status column) is followed by one more field, its source path, which
+ * is skipped. The `## ` header is the first field: `branch...upstream [ahead 1]`, `No commits yet on <branch>`, or
+ * `HEAD (no branch)`.
+ * Contract: (raw: string) -> { branch: string, entries: [{ code, file }] }. Pure; never throws; "" gives no entries.
+ */
+export function parseStatus(raw) {
+  const fields = String(raw ?? "").split("\0");
+  let branch = "";
+  if (fields[0]?.startsWith("## ")) branch = fields.shift().slice(3).split("...")[0].replace(/^No commits yet on /, "");
+  const entries = [];
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    if (f.length < 4) continue; // the empty field after the last NUL
+    entries.push({ code: f.slice(0, 2).trim(), file: f.slice(3) });
+    if (/[RC]/.test(f.slice(0, 2))) i++; // the next field is the source path, not an entry
+  }
+  return { branch, entries };
+}
+
 /** A plans/.current_plan pointer is trusted only when it names a plan id (either grammar) that exists — same rule as bootstrap. */
 export function readPointer(plansDir) {
   try {
@@ -755,7 +852,7 @@ export function discover(roots) {
     if (ptr) pointers.add(ptr);
     for (const n of names) {
       const p = path.join(pdir, n);
-      if (/^[A-Z]+\.md$/.test(n)) { const ms = mtime(p); if (!ledgers.has(n) || ledgers.get(n).ms < ms) ledgers.set(n, { file: n, path: p, ms }); continue; }
+      if (/^[A-Z]+\.md$/.test(n) || n === "LESSONS-archive.md") { const ms = mtime(p); if (!ledgers.has(n) || ledgers.get(n).ms < ms) ledgers.set(n, { file: n, path: p, ms }); continue; }
       if (!ANY_PLAN_ID_RE.test(n) || !fs.existsSync(path.join(p, "state.md"))) continue;
       const active = listFiles(p)[0]?.ms || 0;
       // A plan copied into several worktrees shows up more than once — keep the freshest copy.
@@ -776,8 +873,8 @@ export function discover(roots) {
 }
 
 // ---------- the site ----------
-const LEDGER_ORDER = ["SYSTEM.md", "LESSONS.md", "FINDINGS.md", "DECISIONS.md", "ANCHORS.md", "INDEX.md"];
-const LEDGER_TITLES = { "SYSTEM.md": "System atlas", "LESSONS.md": "Lessons", "FINDINGS.md": "All findings", "DECISIONS.md": "All decisions", "ANCHORS.md": "Decision anchors", "INDEX.md": "Plan index" };
+const LEDGER_ORDER = ["SYSTEM.md", "LESSONS.md", "LESSONS-archive.md", "FINDINGS.md", "DECISIONS.md", "ANCHORS.md", "INDEX.md"];
+const LEDGER_TITLES = { "SYSTEM.md": "System atlas", "LESSONS.md": "Lessons", "LESSONS-archive.md": "Lessons archive", "FINDINGS.md": "All findings", "DECISIONS.md": "All decisions", "ANCHORS.md": "Decision anchors", "INDEX.md": "Plan index" };
 const PHASE_LABEL = { EXPLORE: "Explore", PLAN: "Plan", EXECUTE: "Execute", REFLECT: "Reflect", PIVOT: "Pivot", CLOSE: "Closed" };
 const PHASE_VERB = { EXPLORE: "Exploring", PLAN: "Planning", EXECUTE: "Executing", REFLECT: "Reflecting", PIVOT: "Pivoting", CLOSE: "Closed" };
 const cap = (p) => (p ? p[0] + p.slice(1).toLowerCase() : "");
@@ -820,7 +917,8 @@ export function defaultProjectsDir() {
 
 /**
  * Create a dashboard writer. Options: repo (default cwd), out (entry .html or .htm), projectsDir (null disables usage),
- * pinned (plan id to treat as live), now (clock, for tests), worktrees (default true).
+ * pinned (plan id to treat as live; one naming no plan makes the first generate() throw EDASHBOARD with badArg),
+ * now (clock, for tests), worktrees (default true).
  * Returns { generate(): boolean changed, flush(), entry, site }.
  */
 export function createDashboard(opts = {}) {
@@ -867,20 +965,16 @@ export function createDashboard(opts = {}) {
   function gitInfo(root, planId, live) {
     const hash = (planId.match(/([0-9a-f]{8})$/) || [])[1] || "";
     // Closed plans: commits do not move, re-check every 5 min. Live plan: when HEAD moves (2 min backstop).
-    const planCommits = cached(`log|${root}|${hash}`, live ? 120e3 : 300e3, live ? headStamp(root) : "", () => !hash ? [] :
-      git(root, "log", "--all", "-F", `--grep=${hash}/iter-`, "--format=%h%x09%cI%x09%s").split("\n").filter(Boolean).map((l) => {
-        const [h, iso, subject] = l.split("\t");
-        const tag = subject.match(/^\[plan-[^\]]*?-([0-9a-f]{8})\/iter-(\d+)\/step-([\d.]+)\]\s*(.*)$/);
-        return { hash: h, ms: Date.parse(iso), plan: tag?.[1], iter: tag?.[2], step: tag?.[3], title: tag?.[4] || subject };
-      }).filter((c) => c.plan === hash));
-    if (!live) return { branch: "", planCommits, dirty: [] };
-    const lines = git(root, "status", "--porcelain", "-b").split("\n").filter(Boolean); // one process: branch + changes
-    const branch = (lines[0] || "").startsWith("## ") ? lines.shift().slice(3).split("...")[0].replace(/^No commits yet on /, "") : "";
-    const dirty = lines.map((l) => ({ code: l.slice(0, 2).trim(), file: l.slice(3) }))
-      .filter((d) => !d.file.startsWith("plans/"))
+    // `<hash>/` finds every tagged subject and every squash body row; readPlanCommits keeps only this plan's.
+    const { planCommits, squash } = cached(`log|${root}|${planId}`, live ? 120e3 : 300e3, live ? headStamp(root) : "", () =>
+      readPlanCommits(hash ? git(root, "log", "--all", "-F", `--grep=${hash}/`, "--format=%x1e%h%x1f%P%x1f%cI%x1f%s%x1f%b") : "", planId));
+    if (!live) return { branch: "", planCommits, squash, dirty: [] };
+    // One process: branch + changes. --no-optional-locks: a refresh never takes the index lock or rewrites the index.
+    const { branch, entries } = parseStatus(git(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "-b"));
+    const dirty = entries.filter((d) => !d.file.startsWith("plans/"))
       .map((d) => ({ ...d, ms: mtime(path.join(root, d.file)) }))
       .sort((a, b) => b.ms - a.ms);
-    return { branch, planCommits, dirty };
+    return { branch, planCommits, squash, dirty };
   }
 
   function build(pick, isActive) {
@@ -898,7 +992,7 @@ export function createDashboard(opts = {}) {
     const iter = (state.iteration.match(/\d+/) || ["1"])[0];
     const steps = new Map(plan.steps.map((s) => [s.key, { ...s }]));
     for (const c of g.planCommits) {
-      if (c.iter !== iter) continue;
+      if (c.iter !== iter) continue; // close, completion-fix, final-sync have no iter: in the feed, never a step
       const s = steps.get(c.step) || { key: c.step, title: c.title, source: "fix" };
       s.done = true; s.commit ||= c.hash;
       steps.set(c.step, s);
@@ -925,15 +1019,22 @@ export function createDashboard(opts = {}) {
       const name = path.basename(x.rel, ".md");
       return { rel: x.rel, name, kind: /^hygiene-/i.test(name) ? "Hygiene" : "Review", ms: x.ms, ...parseVerdict(read(x.path)) };
     }).sort(newestFirst);
+    // A step whose commit a squash covers shows the squash; its own hash moves to the tooltip. Only a covered commit
+    // (one with `into`) is remapped: a step committed after the squash keeps its own hash.
+    const squashed = (s) => {
+      const c = s.commit && g.planCommits.find((x) => x.into && x.hash !== x.into && (x.hash.startsWith(s.commit) || s.commit.startsWith(x.hash)));
+      if (c) { s.was = s.commit; s.commit = c.into; }
+      return s;
+    };
     return {
       pick, live, state, plan, summary, files, g, decisions, changelog, reviews,
       label: summary.title || plan.title.replace(/^Plan v\d+:\s*/, "") || pick.name,
       started: planStart(pick.name),
-      latestMs: Math.max(latestFile, g.dirty[0]?.ms || 0, g.planCommits[0]?.ms || 0),
+      latestMs: Math.max(latestFile, g.dirty[0]?.ms || 0, g.planCommits[0]?.ms || 0, g.squash?.ms || 0),
       closed: state.phase === "CLOSE" ? (state.lastTs || latestFile) : 0,
       progress: parseProgress(f("progress.md")),
       verification: parseVerification(f("verification.md")),
-      stepList: [...steps.values()].sort((a, b) => cmpStep(a.key, b.key)),
+      stepList: [...steps.values()].map(squashed).sort((a, b) => cmpStep(a.key, b.key)),
       stateMs: mtime(path.join(pick.dir, "state.md")),
     };
   }
@@ -1009,11 +1110,16 @@ export function createDashboard(opts = {}) {
     return sessionsOf(usageCache, files);
   }
 
+  let generatedOnce = false;
   function generate() {
     checkRoot();
     const rootList = roots();
     const { live, archived, ledgers, pointers } = discover(rootList);
     const pinned = opts.pinned && live.find((p) => p.name === opts.pinned);
+    // A --plan naming no plan is a bad argument, not a silent switch to another plan. Checked on the first run only:
+    // a pinned plan removed later during --watch falls back like an unpinned run instead of stopping the watch.
+    if (opts.pinned && !pinned && !generatedOnce) throw Object.assign(new Error(`--plan ${opts.pinned} names no plan with a state.md under plans/ here or in a git worktree`), { code: "EDASHBOARD", badArg: true });
+    generatedOnce = true;
     // The live plan: a pinned id, else a plan some worktree's pointer names (freshest first), else the most recent activity.
     const active = pinned || live.find((p) => pointers.has(p.name)) || live[0];
     const models = live.map((p) => build(p, p === active));
@@ -1086,7 +1192,8 @@ export function createDashboard(opts = {}) {
       windows: windows.map((w) => ({ ...w, end: Number.isFinite(w.end) ? w.end : null })),
       plans: models.map((m) => ({ name: m.pick.name, label: m.label, phase: m.state.phase, live: m.live, started: m.started, closed: m.closed,
         steps: { done: m.stepList.filter((s) => s.done).length, total: m.stepList.length }, decisions: m.decisions.length, commits: m.g.planCommits.map((c) => c.hash),
-        checks: { pass: m.verification.filter((v) => /PASS/i.test(v.result)).length, total: m.verification.length }, usage: aggOut(m.usage) })),
+        squash: m.g.squash ? { hash: m.g.squash.hash, from: m.g.squash.count } : null,
+        checks: { pass: m.verification.filter((v) => checkVerdict(v.result) === "PASS").length, total: m.verification.length }, usage: aggOut(m.usage) })),
       archived: archived.map((p) => ({ name: p.name, usage: aggOut(p.usage) })),
       between: aggOut(att.between), outside: aggOut(att.outside),
     }, null, 1));
@@ -1104,6 +1211,12 @@ export function createDashboard(opts = {}) {
 const phasePill = (p, live) => `<span class="pill${live ? " is-live" : ""}"><i></i>${esc(PHASE_LABEL[p] || cap(p) || "?")}</span>`;
 const tip = (s) => ` data-tip="${esc(s)}"`;
 const vol = (s) => `<!--v-->${s}<!--/v-->`;
+/** The Commits figure, alike on the plan page, the dock and the overview card. Contract: (g) -> { n, tail }:
+ *  tail is "" with no squash, " → 1" when the newest squash lists all n commits, else " (k → 1)" with its own count k. */
+const commitFigure = (g) => {
+  const n = g.planCommits.length, k = g.squash?.count;
+  return { n, tail: !g.squash ? "" : k === n ? " → 1" : ` (${k} → 1)` };
+};
 const archivedLabel = (p) => { const g = p.index?.goal; return g ? (g.length >= 58 ? g.replace(/\s+\S*$/, "") + "…" : g) : p.name; };
 const sectionHead = (id, title, extra = "", link = "") => `<div class="sh" id="${id}"><h2>${title}</h2>${extra ? `<span class="sh-x">${extra}</span>` : ""}${link}</div>`;
 const moreLink = (url, label) => `<a class="sh-more" href="${esc(url)}">${esc(label)}${I.arrow}</a>`;
@@ -1256,6 +1369,7 @@ function renderPlan(ctx, m, here) {
   const pending = stepList.filter((s) => !s.done);
   const lastEdit = changelog.at(-1);
   const lastCommit = g.planCommits[0];
+  const cf = commitFigure(g);
   const latestDecision = decisions[0];
   const L = splitLabel(m.label);
   const verb = state.phase === "CLOSE" && m.live ? "Closing" : PHASE_VERB[state.phase] || cap(state.phase);
@@ -1272,9 +1386,9 @@ function renderPlan(ctx, m, here) {
     : nextStep ? { verb: `${verb} step ${nextStep.key}`, detail: nextStep.title }
     : { verb, detail: state.lastDetail || state.step };
   const waitKeys = new Set((wait?.steps || []).map((s) => s.key));
-  const passCount = verification.filter((v) => /PASS/i.test(v.result)).length;
-  const pendingCount = verification.filter((v) => /PENDING/i.test(v.result)).length;
-  const failCount = verification.filter((v) => /FAIL/i.test(v.result)).length;
+  const passCount = verification.filter((v) => checkVerdict(v.result) === "PASS").length;
+  const pendingCount = verification.filter((v) => checkVerdict(v.result) === "PENDING").length;
+  const failCount = verification.filter((v) => checkVerdict(v.result) === "FAIL").length;
   const checksTemplate = verification.length > 0 && pendingCount === verification.length;
   const tokens = total(usage);
   const models = Object.entries(usage.byModel).sort((x, y) => y[1].tok - x[1].tok).map(([k]) => modelName(k));
@@ -1295,7 +1409,7 @@ function renderPlan(ctx, m, here) {
     <dl class="kpis">
       <div><dt>Steps</dt><dd>${done}<small>/${stepList.length}</small></dd><div class="mini" aria-hidden="true">${stepList.map((s) => `<i class="${s.done ? "on" : ""}"></i>`).join("")}</div></div>
       <div><dt>Decisions</dt><dd>${decisions.length}</dd></div>
-      <div><dt>Commits</dt><dd>${g.planCommits.length}</dd></div>
+      <div><dt>Commits</dt><dd>${cf.n}${cf.tail ? `<small>${esc(cf.tail)}</small>` : ""}</dd></div>
       <div><dt>Checks</dt><dd>${verification.length ? `${passCount}<small>/${verification.length}</small>` : "—"}</dd></div>
       <div><dt>Tokens</dt><dd>${vol(tokens ? fmtN(tokens) : "—")}</dd></div>
       <div><dt>${m.closed ? "Duration" : "Elapsed"}</dt><dd>${fmtDur(end - m.started)}</dd></div>
@@ -1309,7 +1423,8 @@ function renderPlan(ctx, m, here) {
   const signals = [
     latestReview && `<li><span class="sg-k">Latest ${latestReview.kind.toLowerCase()}</span><div><a href="${docHref(latestReview.rel)}">${esc(latestReview.name)}</a>${latestReview.label ? ` <span class="tag rv-${latestReview.tone}"><i></i>${esc(latestReview.label)}</span>` : ""} <span class="muted">${t(latestReview.ms)}</span></div></li>`,
     latestDecision && `<li><span class="sg-k">Latest decision</span><div><a href="${docHref("decisions.md")}#${esc(latestDecision.id)}" class="mono">${esc(latestDecision.id)}</a> <span class="muted">${esc(latestDecision.phase)}</span><p>${inline(clip(flat(latestDecision.decision), 260))}</p></div></li>`,
-    lastCommit && `<li><span class="sg-k">Last commit</span><div><code>${esc(lastCommit.hash)}</code> <span class="muted">step ${esc(lastCommit.step)} · ${t(lastCommit.ms)}</span><p>${inline(lastCommit.title)}</p></div></li>`,
+    g.squash && `<li><span class="sg-k">Squashed into</span><div><code>${esc(g.squash.hash)}</code> <span class="muted">${g.squash.count} commit${g.squash.count === 1 ? "" : "s"} · ${t(g.squash.ms)}</span><p>${inline(g.squash.title)}</p></div></li>`,
+    lastCommit && !lastCommit.into && `<li><span class="sg-k">Last commit</span><div><code>${esc(lastCommit.hash)}</code> <span class="muted">${lastCommit.step ? `step ${esc(lastCommit.step)}` : esc(lastCommit.path)} · ${t(lastCommit.ms)}</span><p>${inline(lastCommit.title)}</p></div></li>`,
     lastEdit && `<li><span class="sg-k">Last edit</span><div><code>${esc(lastEdit.file)}</code> <span class="muted">${esc(lastEdit.step.replace(/^iter-\d+\//, ""))} · ${t(Date.parse(lastEdit.utc))}</span><p>${inline(clip(lastEdit.why, 200))}</p></div></li>`,
   ].filter(Boolean).join("");
   const upNext = pending.filter((s) => s !== nextStep).slice(0, 2);
@@ -1361,7 +1476,7 @@ function renderPlan(ctx, m, here) {
       return `<li class="${s.done ? "done" : "todo"}${s.source === "fix" ? " fix" : ""}${s.key === nextKey ? " next" : ""}">
         <span class="st">${s.done ? I.check : ""}</span><span class="k">${esc(s.key)}</span>
         <div class="sb"><div class="stt">${inline(s.title)}</div>${tags ? `<div class="tags">${tags}</div>` : ""}</div>
-        <div class="sr">${s.commit ? `<code>${esc(s.commit)}</code>` : ""}${u ? vol(`<span class="tk"${tip(`Executor tokens for step ${s.key}${u.runs > 1 ? ` (${u.runs} runs)` : ""}`)}>${fmtN(u.tok)}</span>`) : ""}</div>
+        <div class="sr">${s.commit ? `<code${s.was ? tip(`Squashed after close. This step was commit ${s.was}`) : ""}>${esc(s.commit)}</code>` : ""}${u ? vol(`<span class="tk"${tip(`Executor tokens for step ${s.key}${u.runs > 1 ? ` (${u.runs} runs)` : ""}`)}>${fmtN(u.tok)}</span>`) : ""}</div>
       </li>`;
     }).join("")}</ol>
   </section>`;
@@ -1385,8 +1500,11 @@ function renderPlan(ctx, m, here) {
     <ol class="tl">${[...state.hist].reverse().map((h) => {
       const tr = h.text.match(/^([A-Z]+\s*→\s*[A-Z]+)\s*(.*)$/);
       const ts = Date.parse((h.text.match(ISO_RE) || [])[0] || "") || 0;
-      const rest = (tr ? tr[2] : h.text).replace(/^\(|\)$/g, "").replace(ISO_RE, "").replace(/[,\s]+$/, "").replace(/^[:,\s]+/, "");
-      return `<li class="${tr ? "tr" : "note"}"><span class="tl-n"></span><div>${tr ? `<span class="tl-h">${esc(tr[1].replace(/\s*→\s*/, " → "))}</span>${ts ? ` <span class="muted">${t(ts)}</span>` : ""}` : ""}<p>${inline(rest)}</p>${h.sub.length ? `<p class="tl-sub">${h.sub.map(inline).join("<br>")}</p>` : ""}</div></li>`;
+      // The time goes first, with its own parentheses when it has them (`HYGIENE SKIP (<time>): x`, `awaiting user (<time>)`),
+      // then the outer parentheses: stripping the `)` first left `awaiting user (` behind (D5).
+      const rest = (tr ? tr[2] : h.text).replace(TIMELINE_TIME_RE, "").replace(/^\(|\)$/g, "").replace(/[,\s]+$/, "").replace(/^[:,\s]+/, "");
+      // A note line (SPAWN, HYGIENE SKIP, SQUASH) keeps its time too: for a SPAWN line the start time is the whole point.
+      return `<li class="${tr ? "tr" : "note"}"><span class="tl-n"></span><div>${tr ? `<span class="tl-h">${esc(tr[1].replace(/\s*→\s*/, " → "))}</span>${ts ? ` <span class="muted">${t(ts)}</span>` : ""}` : ""}<p>${inline(rest)}${!tr && ts ? ` <span class="muted">${t(ts)}</span>` : ""}</p>${h.sub.length ? `<p class="tl-sub">${h.sub.map(inline).join("<br>")}</p>` : ""}</div></li>`;
     }).join("")}</ol>
   </section>`;
 
@@ -1429,14 +1547,14 @@ function renderPlan(ctx, m, here) {
   const checks = verification.length ? `
   <section>
     ${sectionHead("checks", "Checks", checkExtra, moreLink(docUrl("verification.md"), "verification.md"))}
-    <ul class="checks">${verification.map((v) => { const ok = /PASS/i.test(v.result), bad = /FAIL/i.test(v.result), pend = /PENDING/i.test(v.result); return `<li${tip(v.evidence)}><span class="res ${ok ? "ok" : bad ? "bad" : pend ? "pend" : "na"}">${ok ? I.check : bad ? I.cross : ""}<b>${esc(ok ? "Pass" : bad ? "Fail" : pend ? "Pending" : v.result || "—")}</b></span><span>${inline(clip(v.criterion, 130))}</span></li>`; }).join("")}</ul>
+    <ul class="checks">${verification.map((v) => { const w = checkVerdict(v.result), ok = w === "PASS", bad = w === "FAIL", pend = w === "PENDING"; return `<li${tip(v.evidence)}><span class="res ${ok ? "ok" : bad ? "bad" : pend ? "pend" : "na"}">${ok ? I.check : bad ? I.cross : ""}<b>${esc(ok ? "Pass" : bad ? "Fail" : pend ? "Pending" : v.result || "—")}</b></span><span>${inline(clip(v.criterion, 130))}</span></li>`; }).join("")}</ul>
     <p class="foot">${checksTemplate && ["REFLECT", "CLOSE"].includes(state.phase) ? "These rows are still the PLAN template. The verifier has not filled them in. " : ""}verification.md written ${t(mtime(path.join(pick.dir, "verification.md")))}${m.live && !checksTemplate ? " — it may predate the latest fixes" : ""}.</p>
   </section>` : "";
 
   const activity = `
   <section>
     ${sectionHead("activity", "Activity")}
-    ${g.planCommits.length ? `<div class="grp">Commits</div><ul class="feed">${g.planCommits.slice(0, 24).map((c) => `<li><code>${esc(c.hash)}</code><div><span class="mono k">${esc(c.step)}</span> ${inline(clip(c.title, 110))}</div>${t(c.ms)}</li>`).join("")}</ul>` : ""}
+    ${g.planCommits.length ? `<div class="grp">Commits${g.squash ? ` <span class="muted">· ${g.squash.count} squashed into</span> <code>${esc(g.squash.hash)}</code>` : ""}</div><ul class="feed">${g.planCommits.slice(0, 24).map((c) => `<li><code>${esc(c.hash)}</code><div><span class="mono k">${esc(c.step || c.path)}</span> ${inline(clip(c.title, 110))}</div>${t(c.ms)}</li>`).join("")}</ul>` : ""}
     ${changelog.length ? `<div class="grp">Ledger edits <span class="muted">· ${changelog.length} total</span> <a class="grp-more" href="${docHref("changelog.md")}">changelog.md</a></div><ul class="feed">${changelog.slice(-8).reverse().map((c) => `<li><code>${esc(c.step.replace(/^iter-\d+\/step-/, ""))}</code><div><span class="path">${esc(c.file)}</span> <span class="muted">${esc(c.op)}</span><p>${inline(clip(c.why, 160))}</p></div>${t(Date.parse(c.utc))}</li>`).join("")}</ul>` : ""}
     ${progress.flags.length ? `<details class="disclose" data-id="flags-${esc(pick.name)}"><summary>Hand-off flags · ${progress.flags.length}${I.chev}</summary><ul class="flags">${progress.flags.map((f) => `<li>${inline(f)}</li>`).join("")}</ul></details>` : ""}
   </section>`;
@@ -1457,7 +1575,7 @@ function renderPlan(ctx, m, here) {
       <dl class="dock-k">
         <div><dt>Steps</dt><dd>${done}/${stepList.length}</dd></div>
         <div><dt>Decisions</dt><dd>${decisions.length}</dd></div>
-        <div><dt>Commits</dt><dd>${g.planCommits.length}</dd></div>
+        <div><dt>Commits</dt><dd>${cf.n}${esc(cf.tail)}</dd></div>
         <div class="hide-sm"><dt>Checks</dt><dd>${verification.length ? `${passCount}/${verification.length}` : "—"}</dd></div>
         <div class="hide-sm"><dt>Tokens</dt><dd>${vol(tokens ? fmtN(tokens) : "—")}</dd></div>
         <div><dt>${m.closed ? "Duration" : "Elapsed"}</dt><dd>${fmtDur(end - m.started)}</dd></div>
@@ -1520,13 +1638,14 @@ function renderAll(ctx, models, archived, att, here) {
     const done = m.stepList.filter((s) => s.done).length;
     const blurb = m.summary.bottomLine || oneLine(m.plan.goal.split("\n").find((l) => l.trim()) || "");
     const tok = total(m.usage);
+    const cf = commitFigure(m.g);
     return `
     <a class="pcard${m.live ? " is-live" : ""}" href="${esc(href(here, OUT.plan(m.pick.name)))}" style="--i:${i}">
       <div class="pc-top">${phasePill(m.state.phase, m.live)}<span class="muted">${esc(day(m.started))}</span><span class="muted hide-sm">· ${m.closed ? `closed after ${fmtDur(m.closed - m.started)}` : `last activity ${t(m.latestMs)}`}</span></div>
       <div class="pc-k">${esc(L.kicker || "Plan")}</div>
       <h3>${inline(L.title)}</h3>
       <p>${inline(clip(blurb.replace(/^\d+\.\s*/, ""), 300))}</p>
-      <dl class="pc-s"><div><dt>Steps</dt><dd>${done}/${m.stepList.length}</dd></div><div><dt>Decisions</dt><dd>${m.decisions.length}</dd></div><div><dt>Commits</dt><dd>${m.g.planCommits.length}</dd></div>${tok ? `<div><dt>Tokens</dt><dd>${vol(fmtN(tok))}</dd></div>` : ""}</dl>
+      <dl class="pc-s"><div><dt>Steps</dt><dd>${done}/${m.stepList.length}</dd></div><div><dt>Decisions</dt><dd>${m.decisions.length}</dd></div><div><dt>Commits</dt><dd>${cf.n}${esc(cf.tail)}</dd></div>${tok ? `<div><dt>Tokens</dt><dd>${vol(fmtN(tok))}</dd></div>` : ""}</dl>
       <span class="pc-go" aria-hidden="true">${I.arrow}</span>
     </a>`;
   };
@@ -2216,7 +2335,11 @@ if (isEntryPoint) {
   if (o.error) { console.error(`dashboard: ${o.error}\n\n${USAGE}`); process.exit(2); }
   const dash = createDashboard({ repo: process.cwd(), out: o.out, pinned: o.plan, projectsDir: o.usage ? undefined : null, watch: o.watch });
   // A refusal (EDASHBOARD) is one line; anything else keeps its stack.
-  const fail = (e) => { console.error(e.code === "EDASHBOARD" ? `dashboard: ${e.message}` : e.stack || e.message); process.exit(1); };
+  // A bad argument found only once plans are read (--plan with an unknown id) is reported like one from parseArgs.
+  const fail = (e) => {
+    if (e.badArg) { console.error(`dashboard: ${e.message}\n\n${USAGE}`); process.exit(2); }
+    console.error(e.code === "EDASHBOARD" ? `dashboard: ${e.message}` : e.stack || e.message); process.exit(1);
+  };
   try { dash.generate(); dash.flush(); } catch (e) { fail(e); }
   console.log(`Dashboard: ${dash.entry}`);
   if (o.open) openInBrowser(dash.entry);

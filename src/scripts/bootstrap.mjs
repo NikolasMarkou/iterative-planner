@@ -2114,7 +2114,8 @@ function cmdCloseInner(opts = {}) {
     let updated = stateContent
       .replace(/^# Current State:\s*.+$/m, "# Current State: CLOSE")
       .replace(/^## Last Transition:\s*.+$/m, `## Last Transition: ${prevState} → CLOSE (${timestamp})`);
-    const transitionLine = `- ${prevState} → CLOSE (bootstrap close)\n`;
+    // The same time as `## Last Transition:`, so the history row of the close carries one too.
+    const transitionLine = `- ${prevState} → CLOSE (bootstrap close, ${timestamp})\n`;
     // Insert under `## Transition History:` rather than at EOF, so the new
     // entry lands in the right section even when an agent has appended
     // additional sections after the history block.
@@ -2375,6 +2376,14 @@ function cmdRetire(planId) {
   console.log(`  Anchors marked [STALE]: ${stamped} across ${filesChanged} file(s).`);
   console.log(`  Plan directory: ${dirRemoved ? "removed" : "not present (already deleted)"}.`);
   console.log(`  Per-plan section in plans/DECISIONS.md left intact (sliding window trims it).`);
+  // DECISION plan-2026-12-11T082537-e4f148a0/D-003 — print the keep and delete commands, do not run them.
+  // Deleting refs/plans/<id> here would make bootstrap spawn its first process (git); keep it
+  // process-free and leave the ref to the user, whose squash backup it is. Wording and commands
+  // match squash-plan.mjs's not-an-ancestor error (D-013): keep first, delete second.
+  const ref = `refs/plans/${planId}`;
+  console.log(`  note: if this plan was squashed, its backup ref ${ref} holds the original commits and may be the only copy of them.`);
+  console.log(`  To keep them, first run: git update-ref ${ref}-old ${ref} ''`);
+  console.log(`  Only then delete the ref with: git update-ref -d ${ref}`);
 }
 
 // NOTE: `reset-attempts` mechanically clears

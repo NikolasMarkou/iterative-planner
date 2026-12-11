@@ -1,18 +1,18 @@
 {
   "CLAUDE.md": {
-    "ceiling": 7.87,
+    "ceiling": 7.7,
     "markers": 30
   },
   "README.md": {
-    "ceiling": 5.08,
+    "ceiling": 4.9,
     "markers": 44
   },
   "src/SKILL.md": {
-    "ceiling": 5.21,
+    "ceiling": 4.16,
     "markers": 38
   },
   "src/agents/ip-archivist.md": {
-    "ceiling": 10.95,
+    "ceiling": 10.61,
     "markers": 24
   },
   "src/agents/ip-boyscout.md": {
@@ -28,8 +28,8 @@
     "markers": 0
   },
   "src/agents/ip-orchestrator.md": {
-    "ceiling": 8.59,
-    "markers": 46
+    "ceiling": 7.48,
+    "markers": 54
   },
   "src/agents/ip-plan-writer.md": {
     "ceiling": 5.12,
@@ -48,7 +48,7 @@
     "markers": 1
   },
   "src/references/blast-radius.md": {
-    "ceiling": 2.87,
+    "ceiling": 2.81,
     "markers": 4
   },
   "src/references/code-hygiene.md": {
@@ -68,8 +68,8 @@
     "markers": 11
   },
   "src/references/file-formats.md": {
-    "ceiling": 6.59,
-    "markers": 82
+    "ceiling": 6.31,
+    "markers": 81
   },
   "src/references/planning-rigor.md": {
     "ceiling": 1.04,
